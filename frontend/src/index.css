@@ -4,13 +4,19 @@
 *::before,
 *::after {
   box-sizing: border-box;
-  margin: 0;
   position: relative;
+}
+
+@theme {
+  --color-base: #1d2839;
+  --color-dark-tile: #1a2332;
+  --color-light-tile: #222c3d;
 }
 
 body {
   height: 100vh;
   font-weight: bold;
+  background: #131c2b;
   width: 100vw;
   overflow-x: hidden;
   font-family:
@@ -29,4 +35,12 @@ body {
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+#root {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
 }
