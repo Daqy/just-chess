@@ -1,12 +1,5 @@
 @import "tailwindcss";
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  position: relative;
-}
-
 @theme {
   --color-base: #1d2839;
   --color-dark-tile: #1a2332;
