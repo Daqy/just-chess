@@ -1,0 +1,7 @@
+.kill-move {
+  mask: radial-gradient(
+    circle,
+    rgba(42, 123, 155, 0) 88%,
+    rgba(0, 0, 0, 1) 100%
+  );
+}

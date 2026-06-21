@@ -89,6 +89,7 @@ export class Piece {
     const { x, y } = this.get_cords();
 
     const moves: string[] = [];
+    const kill_moves: string[] = [];
     const piece_position = pieces?.map((piece) => piece.position) ?? [];
 
     this.get_moves_from_direction().forEach((direction) => {
@@ -97,22 +98,25 @@ export class Piece {
         const new_y = y + direction.y * i;
         const new_position = `${this.covert_cord_to_alphanumeric(new_x)}${new_y}`;
 
-        if (piece_position?.includes(new_position)) {
-          break;
-        }
-
         if (
           new_x >= 0 &&
           new_x < CONSTANTS.number_of_tile_per_row &&
           new_y > 0 &&
           new_y <= CONSTANTS.number_of_tile_per_row
         ) {
+          const position_overlapping = piece_position?.indexOf(new_position);
+          if (position_overlapping !== -1) {
+            if (pieces?.[position_overlapping].team !== this.team) {
+              kill_moves.push(new_position);
+            }
+            break;
+          }
           moves.push(new_position);
         }
       }
     });
 
-    return moves;
+    return { moves, kill_moves };
   }
 
   move(position: string) {
@@ -142,11 +146,24 @@ export class Pawn extends Piece {
     const { x, y } = this.get_cords();
 
     const additional_movement = `${this.covert_cord_to_alphanumeric(x)}${y + (this.direction.includes("n") ? 2 : -2)}`;
+    const potential_kill_moves = [
+      `${this.covert_cord_to_alphanumeric(x + 1)}${y + (this.direction.includes("n") ? 1 : -1)}`,
+      `${this.covert_cord_to_alphanumeric(x - 1)}${y + (this.direction.includes("n") ? 1 : -1)}`,
+    ];
+
     const piece_position = pieces?.map((piece) => piece.position) ?? [];
+    const kill_moves = potential_kill_moves.filter((move) => {
+      const in_kill_range = piece_position.indexOf(move);
+      return in_kill_range != -1 && pieces?.[in_kill_range].team != this.team;
+    });
+
     if (this.move_count >= 1 || piece_position.includes(additional_movement)) {
-      return super.get_moves(pieces);
+      return { moves: super.get_moves(pieces).moves, kill_moves };
     }
-    return [...super.get_moves(pieces), additional_movement];
+    return {
+      moves: [...super.get_moves(pieces).moves, additional_movement],
+      kill_moves,
+    };
   }
 }
 

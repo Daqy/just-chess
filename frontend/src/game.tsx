@@ -10,6 +10,7 @@ import {
   Queen,
 } from "./components/game-pieces";
 import CONSTANTS from "./constants";
+import "./game.css";
 
 export default function Game() {
   const size = (1 / CONSTANTS.number_of_tile_per_row) * 100;
@@ -66,13 +67,17 @@ export default function Game() {
           }}
         />
       ))}
-      {currentPiece?.get_moves(pieces).map((move) => (
+      {currentPiece?.get_moves(pieces).moves.map((move) => (
         <div
           key={move}
           className={`move absolute top-0 left-0 aspect-square flex justify-center items-center`}
           onClick={() => {
-            const index = pieces.findIndex((piece) => piece === currentPiece);
-            pieces[index].move(move);
+            pieces.forEach((piece) => {
+              if (piece === currentPiece) {
+                piece.move(move);
+              }
+            });
+
             setCurrentPiece(undefined);
           }}
           style={{
@@ -82,6 +87,35 @@ export default function Game() {
         >
           <div className="circle rounded-full w-1/4 aspect-square bg-theme" />
         </div>
+      ))}
+      {currentPiece?.get_moves(pieces).kill_moves.map((move) => (
+        <div
+          key={move}
+          className={`kill-move absolute top-0 left-0 aspect-square flex justify-center items-center bg-theme`}
+          onClick={() => {
+            setPieces((pieces) => {
+              return pieces.filter((piece) => {
+                if (piece.position !== move) {
+                  return true;
+                }
+
+                return piece == currentPiece;
+              });
+            });
+
+            pieces.forEach((piece) => {
+              if (piece === currentPiece) {
+                piece.move(move);
+              }
+            });
+
+            setCurrentPiece(undefined);
+          }}
+          style={{
+            width: `${size}%`,
+            transform: `translate(${currentPiece.get_translate_values_by_position(currentPiece.get_cords(move))})`,
+          }}
+        />
       ))}
     </div>
   );
