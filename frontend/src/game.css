@@ -5,3 +5,11 @@
     rgba(0, 0, 0, 1) 100%
   );
 }
+
+.move-from {
+  background-color: color-mix(in srgb, var(--color-theme), transparent 65%);
+}
+
+.move-to {
+  background-color: color-mix(in srgb, var(--color-theme), transparent 50%);
+}

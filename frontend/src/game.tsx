@@ -8,6 +8,8 @@ import {
   King,
   Bishop,
   Queen,
+  get_translate_values_by_position,
+  get_cords,
 } from "./components/game-pieces";
 import CONSTANTS from "./constants";
 import "./game.css";
@@ -45,10 +47,37 @@ export default function Game() {
     new Rook("h8", "black"),
   ]);
   const [currentPiece, setCurrentPiece] = useState<Piece>();
+  const [lastMove, setLastMove] = useState({ from: "", to: "" });
+
+  function movePiece(move: string) {
+    pieces.forEach((piece) => {
+      if (piece === currentPiece) {
+        setLastMove({
+          from: piece.position,
+          to: move,
+        });
+        piece.move(move);
+      }
+    });
+
+    setCurrentPiece(undefined);
+  }
 
   return (
     <div className="game m-auto bg-base w-4/5 max-h-9/12 max-w-[75vh] aspect-square rounded-md overflow-hidden relative">
       <Board />
+      {Object.keys(lastMove).map((move) => (
+        <div
+          key={move}
+          className={`last-move absolute top-0 left-0 aspect-square flex justify-center items-center`}
+          style={{
+            width: `${size}%`,
+            transform: `translate(${get_translate_values_by_position(get_cords(lastMove[move as keyof typeof lastMove]))})`,
+          }}
+        >
+          <div className={`w-full aspect-square move-${move}`} />
+        </div>
+      ))}
       {pieces.map((piece) => (
         <div
           key={piece.position}
@@ -71,18 +100,10 @@ export default function Game() {
         <div
           key={move}
           className={`move absolute top-0 left-0 aspect-square flex justify-center items-center`}
-          onClick={() => {
-            pieces.forEach((piece) => {
-              if (piece === currentPiece) {
-                piece.move(move);
-              }
-            });
-
-            setCurrentPiece(undefined);
-          }}
+          onClick={() => movePiece(move)}
           style={{
             width: `${size}%`,
-            transform: `translate(${currentPiece.get_translate_values_by_position(currentPiece.get_cords(move))})`,
+            transform: `translate(${get_translate_values_by_position(currentPiece.get_cords(move))})`,
           }}
         >
           <div className="circle rounded-full w-1/4 aspect-square bg-theme" />
@@ -103,17 +124,11 @@ export default function Game() {
               });
             });
 
-            pieces.forEach((piece) => {
-              if (piece === currentPiece) {
-                piece.move(move);
-              }
-            });
-
-            setCurrentPiece(undefined);
+            movePiece(move);
           }}
           style={{
             width: `${size}%`,
-            transform: `translate(${currentPiece.get_translate_values_by_position(currentPiece.get_cords(move))})`,
+            transform: `translate(${get_translate_values_by_position(currentPiece.get_cords(move))})`,
           }}
         />
       ))}

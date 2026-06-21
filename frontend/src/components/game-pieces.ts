@@ -27,10 +27,7 @@ export class Piece {
   }
 
   get_cords(position = this.position) {
-    const x = CONSTANTS.alphabet.indexOf(position.charAt(0) ?? 0);
-    const y = Number(position.charAt(1));
-
-    return { x, y };
+    return get_cords(position);
   }
 
   limit_value_to_grid(
@@ -125,14 +122,7 @@ export class Piece {
   }
 
   get_translate_values() {
-    return this.get_translate_values_by_position(this.get_cords());
-  }
-
-  get_translate_values_by_position({ x, y }: { x: number; y: number }) {
-    const x_multiplier = x;
-    const y_multiplier = CONSTANTS.number_of_tile_per_row - (y ?? 8);
-
-    return `${100 * x_multiplier}%, ${100 * y_multiplier}%`;
+    return get_translate_values_by_position(this.get_cords());
   }
 }
 
@@ -215,4 +205,24 @@ export class Bishop extends Piece {
   ) {
     super("Bishop", position, team, direction);
   }
+}
+
+export function get_translate_values_by_position({
+  x,
+  y,
+}: {
+  x: number;
+  y: number;
+}) {
+  const x_multiplier = x;
+  const y_multiplier = CONSTANTS.number_of_tile_per_row - (y ?? 8);
+
+  return `${100 * x_multiplier}%, ${100 * y_multiplier}%`;
+}
+
+export function get_cords(position) {
+  const x = CONSTANTS.alphabet.indexOf(position.charAt(0) ?? 0);
+  const y = Number(position.charAt(1));
+
+  return { x, y };
 }
