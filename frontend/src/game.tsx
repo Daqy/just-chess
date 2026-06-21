@@ -1,72 +1,88 @@
+import { useState } from "react";
 import Board from "./components/board";
-
-const number_of_tile_per_row = 8;
-const alphabet = "abcdefghijklmnopqrstuvwxyz";
+import {
+  Piece,
+  Rook,
+  Pawn,
+  Knight,
+  King,
+  Bishop,
+  Queen,
+} from "./components/game-pieces";
+import CONSTANTS from "./constants";
 
 export default function Game() {
-  const board_piece_position = {
-    black: {
-      rook: ["a8", "h8"],
-      knight: ["b8", "g8"],
-      bishop: ["c8", "f8"],
-      king: ["d8"],
-      queen: ["e8"],
-      pawn: Array(number_of_tile_per_row)
-        .fill(null)
-        .map((_, index) => `${alphabet.charAt(index)}7`),
-    },
+  const size = (1 / CONSTANTS.number_of_tile_per_row) * 100;
 
-    white: {
-      rook: ["a1", "h1"],
-      knight: ["b1", "g1"],
-      bishop: ["c1", "f1"],
-      king: ["d1"],
-      queen: ["e1"],
-      pawn: Array(number_of_tile_per_row)
-        .fill(null)
-        .map((_, index) => `${alphabet.charAt(index)}2`),
-    },
-  };
+  const [pieces, setPieces] = useState<Array<Piece>>([
+    ...Array(CONSTANTS.number_of_tile_per_row)
+      .fill(null)
+      .map(
+        (_, index) => new Pawn(`${CONSTANTS.alphabet.charAt(index)}2`, "white"),
+      ),
+    new Rook("a1", "white"),
+    new Knight("b1", "white"),
+    new Bishop("c1", "white"),
+    new King("d1", "white"),
+    new Queen("e1", "white"),
+    new Bishop("f1", "white"),
+    new Knight("g1", "white"),
+    new Rook("h1", "white"),
 
-  type Colours = keyof typeof board_piece_position;
-  type Pieces = keyof (typeof board_piece_position)[Colours];
+    ...Array(CONSTANTS.number_of_tile_per_row)
+      .fill(null)
+      .map(
+        (_, index) => new Pawn(`${CONSTANTS.alphabet.charAt(index)}7`, "black"),
+      ),
+    new Rook("a8", "black"),
+    new Knight("b8", "black"),
+    new Bishop("c8", "black"),
+    new King("d8", "black"),
+    new Queen("e8", "black"),
+    new Bishop("f8", "black"),
+    new Knight("g8", "black"),
+    new Rook("h8", "black"),
+  ]);
+  const [currentPiece, setCurrentPiece] = useState<Piece>();
 
   return (
     <div className="game m-auto bg-base w-4/5 max-h-9/12 max-w-[75vh] aspect-square rounded-md overflow-hidden relative">
       <Board />
-      {Object.keys(board_piece_position).map((colour) =>
-        Object.keys(board_piece_position[colour as Colours]).map((piece) => {
-          const size = (1 / number_of_tile_per_row) * 100;
-          const piece_position =
-            board_piece_position[colour as Colours][piece as Pieces];
+      {pieces.map((piece) => (
+        <div
+          key={piece.position}
+          className={`${piece.name} ${piece.team} absolute top-0 left-0 aspect-square bg-center bg-no-repeat bg-size-[85%_85%]`}
+          onClick={() => {
+            if (currentPiece && currentPiece === piece) {
+              return setCurrentPiece(undefined);
+            }
 
-          return piece_position.map((position) => (
-            <div
-              key={position}
-              className={`${piece} ${colour} absolute top-0 left-0 aspect-square bg-center bg-no-repeat bg-size-[85%_85%]`}
-              style={{
-                width: `${size}%`,
-                transform: `translate(${get_translate_values(position)})`,
-                backgroundImage: `url("./src/assets/Piece=${capitalise_first_letter(piece)}, Side=${capitalise_first_letter(colour)}.svg")`,
-              }}
-            ></div>
-          ));
-        }),
-      )}
+            setCurrentPiece(piece);
+          }}
+          style={{
+            width: `${size}%`,
+            transform: `translate(${piece.get_translate_values()})`,
+            backgroundImage: `url("${piece.get_image()}")`,
+          }}
+        />
+      ))}
+      {currentPiece?.get_moves(pieces).map((move) => (
+        <div
+          key={move}
+          className={`move absolute top-0 left-0 aspect-square flex justify-center items-center`}
+          onClick={() => {
+            const index = pieces.findIndex((piece) => piece === currentPiece);
+            pieces[index].move(move);
+            setCurrentPiece(undefined);
+          }}
+          style={{
+            width: `${size}%`,
+            transform: `translate(${currentPiece.get_translate_values_by_position(currentPiece.get_cords(move))})`,
+          }}
+        >
+          <div className="circle rounded-full w-1/4 aspect-square bg-theme" />
+        </div>
+      ))}
     </div>
   );
-}
-
-function capitalise_first_letter(word: string): string {
-  return word.charAt(0).toUpperCase() + word.slice(1);
-}
-
-function get_translate_values(position: string) {
-  const x = position.charAt(0);
-  const y = Number(position.charAt(1));
-
-  const x_multiplier = alphabet.indexOf(x ?? 0);
-  const y_multiplier = number_of_tile_per_row - (y ?? 8);
-
-  return `${100 * x_multiplier}%, ${100 * y_multiplier}%`;
 }
