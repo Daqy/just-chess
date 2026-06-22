@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import Board from "./components/board";
 import {
   Piece,
@@ -49,6 +49,16 @@ export default function Game() {
   const [currentPiece, setCurrentPiece] = useState<Piece>();
   const [lastMove, setLastMove] = useState({ from: "", to: "" });
 
+  const kings = pieces.filter((piece) => piece instanceof King);
+
+  const kingsInCheck = useMemo(() => {
+    return kings.filter((king) =>
+      pieces.some((piece) =>
+        king.is_in_check(piece.get_moves(pieces).kill_moves),
+      ),
+    );
+  }, [currentPiece]);
+
   function movePiece(move: string) {
     pieces.forEach((piece) => {
       if (piece === currentPiece) {
@@ -66,10 +76,20 @@ export default function Game() {
   return (
     <div className="game m-auto bg-base w-4/5 max-h-9/12 max-w-[75vh] aspect-square rounded-md overflow-hidden relative">
       <Board />
+      {kingsInCheck?.map((king) => (
+        <div
+          key={king.position}
+          className={`check absolute top-0 left-0 aspect-square flex justify-center items-center bg-theme`}
+          style={{
+            width: `${size}%`,
+            transform: `translate(${king.get_translate_values()})`,
+          }}
+        />
+      ))}
       {Object.keys(lastMove).map((move) => (
         <div
           key={move}
-          className={`last-move absolute top-0 left-0 aspect-square flex justify-center items-center`}
+          className={`last-move absolute top-0 left-0 aspect-square justify-center items-center ${currentPiece?.get_moves(pieces).kill_moves.includes(lastMove[move]) ? "hidden" : "flex"}`}
           style={{
             width: `${size}%`,
             transform: `translate(${get_translate_values_by_position(get_cords(lastMove[move as keyof typeof lastMove]))})`,
@@ -81,7 +101,9 @@ export default function Game() {
       {pieces.map((piece) => (
         <div
           key={piece.position}
-          className={`${piece.name} ${piece.team} absolute top-0 left-0 aspect-square bg-center bg-no-repeat bg-size-[85%_85%]`}
+          className={`${piece.name} ${piece.team} absolute top-0 left-0 aspect-square bg-center bg-no-repeat bg-size-[85%_85%] ${
+            piece == currentPiece ? "selected" : ""
+          }`}
           onClick={() => {
             if (currentPiece && currentPiece === piece) {
               return setCurrentPiece(undefined);

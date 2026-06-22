@@ -175,6 +175,10 @@ export class King extends Piece {
   ) {
     super("King", position, team, direction);
   }
+
+  is_in_check(kill_moves) {
+    return kill_moves.includes(this.position);
+  }
 }
 
 export class Knight extends Piece {

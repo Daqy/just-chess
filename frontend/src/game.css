@@ -13,3 +13,27 @@
 .move-to {
   background-color: color-mix(in srgb, var(--color-theme), transparent 50%);
 }
+
+.check {
+  background: radial-gradient(
+    ellipse at center,
+    var(--color-check) 0%,
+    color-mix(in srgb, var(--color-check), transparent 0%) 25%,
+    color-mix(in srgb, var(--color-check), transparent 100%) 89%,
+    color-mix(in srgb, var(--color-check), transparent 100%) 100%
+  );
+
+  /* radial-gradient(ellipse at center, rgb(255, 0, 0) 0%, rgb(231, 0, 0) 25%, rgba(169, 0, 0, 0) 89%, rgba(158, 0, 0, 0) 100%) */
+}
+
+.selected {
+  background-color: color-mix(in srgb, var(--color-theme), transparent 75%);
+}
+
+.selected-check {
+  mask: radial-gradient(
+    circle,
+    rgba(42, 123, 155, 0) 88%,
+    rgba(0, 0, 0, 1) 100%
+  );
+}
