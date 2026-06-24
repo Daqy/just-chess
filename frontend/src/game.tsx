@@ -66,7 +66,21 @@ export default function Game() {
           from: piece.position,
           to: move,
         });
-        piece.move(move);
+
+        if (piece instanceof King) {
+          const additional_move = piece.move(move)?.split("-");
+          if (additional_move && additional_move?.length > 1) {
+            pieces
+              .filter(
+                (piece) =>
+                  piece instanceof Rook &&
+                  piece.position === additional_move[0],
+              )
+              .map((piece) => piece.move(additional_move[1]));
+          }
+        } else {
+          piece.move(move);
+        }
       }
     });
 

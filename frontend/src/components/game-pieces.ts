@@ -176,8 +176,81 @@ export class King extends Piece {
     super("King", position, team, direction);
   }
 
-  is_in_check(kill_moves) {
+  is_in_check(kill_moves: string[]) {
     return kill_moves.includes(this.position);
+  }
+
+  get_moves(pieces?: Piece[]): { moves: string[]; kill_moves: string[] } {
+    const { x, y } = this.get_cords();
+
+    const rooks_to_castle =
+      pieces?.filter((piece) => {
+        if (
+          piece instanceof Rook &&
+          piece.team === this.team &&
+          piece.move_count === 0
+        ) {
+          const cords = piece.get_cords();
+          const loop_direction = x - cords.x > 0 ? -1 : 1;
+          for (
+            let position_x = x + loop_direction;
+            position_x != cords.x;
+            position_x += loop_direction
+          ) {
+            if (
+              (pieces?.map((piece) => piece.position) ?? []).includes(
+                `${this.covert_cord_to_alphanumeric(position_x)}${y}`,
+              )
+            ) {
+              return false;
+            }
+          }
+          return true;
+        }
+
+        return false;
+      }) ?? [];
+
+    if (
+      rooks_to_castle.length > 0 &&
+      this.move_count === 0 &&
+      !this.is_in_check(
+        pieces?.flatMap((piece) => {
+          if (piece instanceof King) {
+            return [];
+          }
+          return piece.get_moves(pieces).kill_moves;
+        }) ?? [],
+      )
+    ) {
+      const parent_moves = super.get_moves(pieces);
+      const additional_moves = rooks_to_castle.map((piece) => {
+        const cords = piece.get_cords();
+        const move_direction = x - cords.x > 0 ? 1 : -1;
+        return `${this.covert_cord_to_alphanumeric(x - move_direction * 2)}${y}:${this.covert_cord_to_alphanumeric(cords.x)}${cords.y}-${this.covert_cord_to_alphanumeric(x - move_direction)}${y}`;
+      });
+
+      return {
+        ...parent_moves,
+        moves: [...parent_moves.moves, ...additional_moves],
+      };
+    }
+    return super.get_moves(pieces);
+  }
+
+  move(position: string) {
+    const new_pos = this.get_cords(position);
+    const { x, y } = this.get_cords();
+
+    const positions = position.split(":");
+    const move_dest = positions[0];
+
+    if (Math.abs(x - new_pos.x) == 2 && positions.length > 1) {
+      super.move(move_dest);
+      return positions[1];
+    }
+
+    super.move(move_dest);
   }
 }
 
