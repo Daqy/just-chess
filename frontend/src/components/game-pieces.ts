@@ -150,8 +150,12 @@ export class Pawn extends Piece {
     if (this.move_count >= 1 || piece_position.includes(additional_movement)) {
       return { moves: super.get_moves(pieces).moves, kill_moves };
     }
+    const moves = super.get_moves(pieces).moves;
+    if (moves.length > 0) {
+      moves.push(additional_movement);
+    }
     return {
-      moves: [...super.get_moves(pieces).moves, additional_movement],
+      moves,
       kill_moves,
     };
   }
