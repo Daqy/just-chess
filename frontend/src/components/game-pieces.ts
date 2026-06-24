@@ -147,10 +147,12 @@ export class Pawn extends Piece {
       return in_kill_range != -1 && pieces?.[in_kill_range].team != this.team;
     });
 
+    const parent_moves = super.get_moves(pieces);
+
     if (this.move_count >= 1 || piece_position.includes(additional_movement)) {
-      return { moves: super.get_moves(pieces).moves, kill_moves };
+      return { moves: parent_moves.moves, kill_moves };
     }
-    const moves = super.get_moves(pieces).moves;
+    const moves = parent_moves.moves;
     if (moves.length > 0) {
       moves.push(additional_movement);
     }
@@ -158,6 +160,18 @@ export class Pawn extends Piece {
       moves,
       kill_moves,
     };
+  }
+
+  move(move: string) {
+    super.move(move);
+
+    const { y } = this.get_cords();
+    const end_of_grid =
+      this.team == "black" ? 1 : CONSTANTS.number_of_tile_per_row;
+
+    if (y == end_of_grid) {
+      return "promote";
+    }
   }
 }
 
@@ -301,7 +315,7 @@ export function get_translate_values_by_position({
   return `${100 * x_multiplier}%, ${100 * y_multiplier}%`;
 }
 
-export function get_cords(position) {
+export function get_cords(position: string) {
   const x = CONSTANTS.alphabet.indexOf(position.charAt(0) ?? 0);
   const y = Number(position.charAt(1));
 

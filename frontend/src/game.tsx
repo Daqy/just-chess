@@ -48,6 +48,8 @@ export default function Game() {
   ]);
   const [currentPiece, setCurrentPiece] = useState<Piece>();
   const [lastMove, setLastMove] = useState({ from: "", to: "" });
+  const [promotionOption, updatePromotionOption] = useState<Piece[]>([]);
+  const [pawnToPromote, setPawnToPromote] = useState<Pawn>();
 
   const kings = pieces.filter((piece) => piece instanceof King);
 
@@ -67,7 +69,31 @@ export default function Game() {
           to: move,
         });
 
-        if (piece instanceof King) {
+        if (piece instanceof Pawn) {
+          const additional_move = piece.move(move);
+          if (additional_move && additional_move == "promote") {
+            const { x, y } = piece.get_cords();
+            setPawnToPromote(piece);
+            updatePromotionOption([
+              new Queen(
+                `${piece.covert_cord_to_alphanumeric(x)}${y}`,
+                piece.team,
+              ),
+              new Knight(
+                `${piece.covert_cord_to_alphanumeric(x)}${y + (piece.team === "black" ? 1 : -1)}`,
+                piece.team,
+              ),
+              new Rook(
+                `${piece.covert_cord_to_alphanumeric(x)}${y + (piece.team === "black" ? 2 : -2)}`,
+                piece.team,
+              ),
+              new Bishop(
+                `${piece.covert_cord_to_alphanumeric(x)}${y + (piece.team === "black" ? 3 : -3)}`,
+                piece.team,
+              ),
+            ]);
+          }
+        } else if (piece instanceof King) {
           const additional_move = piece.move(move)?.split("-");
           if (additional_move && additional_move?.length > 1) {
             pieces
@@ -85,6 +111,23 @@ export default function Game() {
     });
 
     setCurrentPiece(undefined);
+  }
+
+  function promote(pawn_promotion_choice: Piece) {
+    setPieces((pieces) => {
+      const pieces_copy = pieces.map((piece) => {
+        if (piece instanceof Pawn && piece === pawnToPromote) {
+          pawn_promotion_choice.move(pawnToPromote.position);
+          return pawn_promotion_choice;
+        }
+        return piece;
+      });
+
+      return pieces_copy;
+    });
+
+    setPawnToPromote(undefined);
+    updatePromotionOption([]);
   }
 
   return (
@@ -168,6 +211,26 @@ export default function Game() {
           }}
         />
       ))}
+      {pawnToPromote ? (
+        <div className="absolute top-0 left-0 w-full h-full bg-black/30 options">
+          {promotionOption.map((option, index) => (
+            <>
+              <div
+                key={option.position}
+                className={`option-${option.name} absolute top-0 left-0 aspect-square bg-gray-500 shadow-xl rounded-[50%] bg-center bg-no-repeat bg-size-[75%_75%] hover:rounded-none hover:cursor-pointer hover:bg-hover-promtion transition-all duration-150 ease-in`}
+                onClick={() => promote(option)}
+                style={{
+                  width: `${size}%`,
+                  transform: `translate(${option.get_translate_values()})`,
+                  backgroundImage: `url("${option.get_image()}")`,
+                }}
+              />
+            </>
+          ))}
+        </div>
+      ) : (
+        <></>
+      )}
     </div>
   );
 }
