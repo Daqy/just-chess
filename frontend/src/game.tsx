@@ -92,6 +92,13 @@ export default function Game() {
                 piece.team,
               ),
             ]);
+          } else if (additional_move && additional_move.includes("passant")) {
+            setPieces((pieces) => {
+              const pieces_copy = pieces.filter(
+                (piece) => piece.position != additional_move.split(":")[1],
+              );
+              return pieces_copy;
+            });
           }
         } else if (piece instanceof King) {
           const additional_move = piece.move(move)?.split("-");

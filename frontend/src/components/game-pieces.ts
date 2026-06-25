@@ -149,6 +149,18 @@ export class Pawn extends Piece {
 
     const parent_moves = super.get_moves(pieces);
 
+    const passant_pieces =
+      pieces?.filter((piece) => this.check_passant_conditions(piece)) ?? [];
+    // If there is a piece infront, passant is not possible.
+    if (parent_moves.moves.length > 0) {
+      passant_pieces.forEach((piece) => {
+        const { x, y } = piece.get_cords();
+        parent_moves.moves.push(
+          `${this.covert_cord_to_alphanumeric(x)}${y + (this.direction.includes("n") ? 1 : -1)}-passant:${piece.position}`,
+        );
+      });
+    }
+
     if (this.move_count >= 1 || piece_position.includes(additional_movement)) {
       return { moves: parent_moves.moves, kill_moves };
     }
@@ -162,8 +174,52 @@ export class Pawn extends Piece {
     };
   }
 
+  check_passant_conditions(piece: Piece) {
+    // Dont compare this pawn piece
+    if (piece == this) {
+      return false;
+    }
+    // Only compare Pawns
+    if (!(piece instanceof Pawn)) {
+      return false;
+    }
+    const { x, y } = this.get_cords();
+    const piece_position = get_cords(piece.position);
+    // Check if piece is beside
+    if (Math.abs(piece_position.x - x) != 1) {
+      return false;
+    }
+
+    // Ensure pieces are on the same leve
+    if (piece_position.y != y) {
+      return false;
+    }
+
+    // Passant only works if the piece has moved the first 2 squares, this checks whether they've made only one move
+    if (piece.move_count != 1) {
+      return false;
+    }
+
+    // Does the second half of the above check
+    const past_half_way_point =
+      this.team === "black"
+        ? 1 + (CONSTANTS.number_of_tile_per_row / 2 - 1)
+        : CONSTANTS.number_of_tile_per_row -
+          (CONSTANTS.number_of_tile_per_row / 2 - 1);
+    if (y !== past_half_way_point) {
+      return false;
+    }
+
+    return true;
+  }
+
   move(move: string) {
-    super.move(move);
+    const moves = move.split("-");
+    super.move(moves[0]);
+
+    if (moves.length > 1 && moves[1].includes("passant")) {
+      return moves[1];
+    }
 
     const { y } = this.get_cords();
     const end_of_grid =
