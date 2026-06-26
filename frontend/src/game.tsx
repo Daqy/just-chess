@@ -61,6 +61,39 @@ export default function Game() {
     );
   }, [currentPiece]);
 
+  const remaining_moves_per_team = useMemo(() => {
+    return pieces.reduce(
+      (result, current) => {
+        current.get_moves(
+          pieces,
+          kingsInCheck &&
+            kingsInCheck.length > 0 &&
+            kingsInCheck.some((king) => king.team == current?.team),
+        );
+        if (result[current.team]) {
+          result[current.team] += current.number_of_moves;
+        } else {
+          result[current.team] = current.number_of_moves;
+        }
+
+        return result;
+      },
+      {} as Record<"white" | "black", number>,
+    );
+  }, [currentPiece]);
+
+  kingsInCheck.forEach((king) => {
+    const king_moves = king.get_moves(pieces);
+    console.log(remaining_moves_per_team);
+    if (
+      king_moves.moves.length === 0 &&
+      king_moves.kill_moves.length === 0 &&
+      remaining_moves_per_team[king.team] === 0
+    ) {
+      console.log("checkmate");
+    }
+  });
+
   function movePiece(move: string) {
     pieces.forEach((piece) => {
       if (piece === currentPiece) {
@@ -182,42 +215,54 @@ export default function Game() {
           }}
         />
       ))}
-      {currentPiece?.get_moves(pieces).moves.map((move) => (
-        <div
-          key={move}
-          className={`move absolute top-0 left-0 aspect-square flex justify-center items-center`}
-          onClick={() => movePiece(move)}
-          style={{
-            width: `${size}%`,
-            transform: `translate(${get_translate_values_by_position(currentPiece.get_cords(move))})`,
-          }}
-        >
-          <div className="circle rounded-full w-1/4 aspect-square bg-theme" />
-        </div>
-      ))}
-      {currentPiece?.get_moves(pieces).kill_moves.map((move) => (
-        <div
-          key={move}
-          className={`kill-move absolute top-0 left-0 aspect-square flex justify-center items-center bg-theme`}
-          onClick={() => {
-            setPieces((pieces) => {
-              return pieces.filter((piece) => {
-                if (piece.position !== move) {
-                  return true;
-                }
+      {currentPiece
+        ?.get_moves(
+          pieces,
+          kingsInCheck.length > 0 &&
+            kingsInCheck.some((king) => king.team == currentPiece.team),
+        )
+        .moves.map((move) => (
+          <div
+            key={move}
+            className={`move absolute top-0 left-0 aspect-square flex justify-center items-center`}
+            onClick={() => movePiece(move)}
+            style={{
+              width: `${size}%`,
+              transform: `translate(${get_translate_values_by_position(currentPiece.get_cords(move))})`,
+            }}
+          >
+            <div className="circle rounded-full w-1/4 aspect-square bg-theme" />
+          </div>
+        ))}
+      {currentPiece
+        ?.get_moves(
+          pieces,
+          kingsInCheck.length > 0 &&
+            kingsInCheck.some((king) => king.team == currentPiece.team),
+        )
+        .kill_moves.map((move) => (
+          <div
+            key={move}
+            className={`kill-move absolute top-0 left-0 aspect-square flex justify-center items-center bg-theme`}
+            onClick={() => {
+              setPieces((pieces) => {
+                return pieces.filter((piece) => {
+                  if (piece.position !== move) {
+                    return true;
+                  }
 
-                return piece == currentPiece;
+                  return piece == currentPiece;
+                });
               });
-            });
 
-            movePiece(move);
-          }}
-          style={{
-            width: `${size}%`,
-            transform: `translate(${get_translate_values_by_position(currentPiece.get_cords(move))})`,
-          }}
-        />
-      ))}
+              movePiece(move);
+            }}
+            style={{
+              width: `${size}%`,
+              transform: `translate(${get_translate_values_by_position(currentPiece.get_cords(move))})`,
+            }}
+          />
+        ))}
       {pawnToPromote ? (
         <div className="absolute top-0 left-0 w-full h-full bg-black/30 options">
           {promotionOption.map((option, index) => (

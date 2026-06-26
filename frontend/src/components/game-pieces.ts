@@ -6,6 +6,7 @@ export class Piece {
   direction: string;
   move_count = 0;
   team: "black" | "white";
+  number_of_moves = 0;
 
   constructor(
     name: string,
@@ -82,11 +83,12 @@ export class Piece {
     });
   }
 
-  get_moves(pieces?: Piece[]) {
+  get_moves(pieces?: Piece[], in_check?: boolean) {
     const { x, y } = this.get_cords();
 
     const moves: string[] = [];
     const kill_moves: string[] = [];
+    const defending: string[] = [];
     const piece_position = pieces?.map((piece) => piece.position) ?? [];
 
     this.get_moves_from_direction().forEach((direction) => {
@@ -104,16 +106,156 @@ export class Piece {
           const position_overlapping = piece_position?.indexOf(new_position);
           if (position_overlapping !== -1) {
             if (pieces?.[position_overlapping].team !== this.team) {
-              kill_moves.push(new_position);
+              if (in_check && pieces) {
+                const king = pieces.filter(
+                  (piece) => piece instanceof King && piece.team == this.team,
+                )[0] as King;
+
+                const attacking_pieces = pieces.filter((piece) =>
+                  piece.get_moves(pieces).kill_moves.includes(king.position),
+                );
+                if (
+                  attacking_pieces.some(
+                    (piece) => piece.position == new_position,
+                  )
+                ) {
+                  kill_moves.push(new_position);
+                }
+              } else {
+                kill_moves.push(new_position);
+              }
+            } else {
+              defending.push(new_position);
             }
             break;
           }
+          if (in_check && pieces) {
+            const king = pieces.filter(
+              (piece) => piece instanceof King && piece.team == this.team,
+            )[0] as King;
+
+            const attacking_pieces = pieces.filter((piece) =>
+              piece.get_moves(pieces).kill_moves.includes(king.position),
+            );
+            if (
+              attacking_pieces.some(
+                (piece) =>
+                  !piece
+                    .get_moves([
+                      ...pieces,
+                      new Piece("dummy", new_position, this.team, ""),
+                    ])
+                    .kill_moves.includes(king.position),
+              )
+            ) {
+              moves.push(new_position);
+            }
+            break;
+          }
+
+          if (
+            pieces &&
+            !(
+              pieces?.some((piece) => piece.name.includes("pin")) ||
+              pieces?.some((piece) => piece.name.includes("dummy"))
+            )
+          ) {
+            const king = pieces.filter(
+              (piece) => piece instanceof King && piece.team == this.team,
+            )[0] as King;
+            // const pottential_attacking_pieces = pieces.filter(
+            //   (piece) =>
+            //     piece.team !== king.team &&
+            //     piece
+            //       .get_moves([...pieces, new Piece("dummy", "", this.team, "")])
+            //       .moves.includes(king.position),
+            // );
+            // if (
+            //   pottential_attacking_pieces.some((piece) => {
+            //     return piece.get_moves([
+            //       ...pieces.filter((filt_piece) => {
+            //         return filt_piece !== this;
+            //       }),
+            //       new Piece("pin-dummy", new_position, this.team, ""),
+            //       // ...piece_potential_moves.map(
+            //       //   (move) => new Piece("pin-dummy-piece", move, this.team, ""),
+            //       // )
+            //     ]);
+            //   })
+            // ) {
+            //   console.log("will not cause check");
+            //   moves.push(new_position);
+            // }
+          }
+
           moves.push(new_position);
+
+          // moves.push(new_position);
         }
       }
     });
 
-    return { moves, kill_moves };
+    // // prevent move, if exposing piece will result in check
+    // if (pieces && !pieces.some((piece) => piece.name === "pin-dummy-piece")) {
+    //   const king = pieces.filter(
+    //     (piece) => piece instanceof King && piece.team === this.team,
+    //   )[0] as King;
+
+    //   if (this instanceof Queen && this.team === "black") {
+    //     // console.log(king);
+    //   }
+    //   // console.log(this);
+    //   // if (king === undefined) {
+    //   //   console.log(pieces);
+    //   // }
+    //   const potential_attacking_pieces = pieces.filter(
+    //     (piece) =>
+    //       piece.team !== king.team &&
+    //       piece.get_moves().moves.includes(king.position),
+    //   );
+
+    //   const piece_potential_moves = [...moves, ...kill_moves];
+
+    //   for (const piece of potential_attacking_pieces) {
+    //     const pieces_without_this = [
+    //       ...pieces.filter((filt_piece) => {
+    //         return filt_piece !== this;
+    //       }),
+    //       ...piece_potential_moves.map(
+    //         (move) => new Piece("pin-dummy-piece", move, this.team, ""),
+    //       ),
+    //     ];
+    //     // console.log(
+    //     //   piece
+    //     //     .get_moves([
+    //     //       ...pieces.filter((filt_piece) => {
+    //     //         return filt_piece !== this;
+    //     //       }),
+    //     //       ...piece_potential_moves.map(
+    //     //         (move) => new Piece("pin-dummy-piece", move, this.team, ""),
+    //     //       ),
+    //     //     ])
+    //     //     .kill_moves.includes(king.position),
+    //     //   king?.position,
+    //     // );
+    //     if (
+    //       piece
+    //         .get_moves(pieces_without_this)
+    //         .kill_moves.includes(king.position)
+    //     ) {
+    //       console.log(this, "in check after move");
+    //       // this.number_of_moves = kill_moves.length;
+    //       return {
+    //         moves: [],
+    //         kill_moves,
+    //         defending,
+    //       };
+    //     }
+    //   }
+    // }
+
+    this.number_of_moves = moves.length + kill_moves.length;
+    return { moves, kill_moves, defending };
   }
 
   move(position: string) {
@@ -132,7 +274,7 @@ export class Pawn extends Piece {
     super("Pawn", position, team, pawn_direction);
   }
 
-  get_moves(pieces?: Piece[]) {
+  get_moves(pieces?: Piece[], in_check?: boolean) {
     const { x, y } = this.get_cords();
 
     const additional_movement = `${this.covert_cord_to_alphanumeric(x)}${y + (this.direction.includes("n") ? 2 : -2)}`;
@@ -144,10 +286,67 @@ export class Pawn extends Piece {
     const piece_position = pieces?.map((piece) => piece.position) ?? [];
     const kill_moves = potential_kill_moves.filter((move) => {
       const in_kill_range = piece_position.indexOf(move);
-      return in_kill_range != -1 && pieces?.[in_kill_range].team != this.team;
+
+      if (in_check && pieces) {
+        const king = pieces.filter(
+          (piece) => piece instanceof King && piece.team == this.team,
+        )[0] as King;
+
+        const attacking_pieces = pieces.filter((piece) =>
+          piece.get_moves(pieces).kill_moves.includes(king.position),
+        );
+        if (attacking_pieces.some((piece) => piece.position == move)) {
+          return (
+            in_kill_range != -1 && pieces?.[in_kill_range].team != this.team
+          );
+        }
+      } else {
+        return in_kill_range != -1 && pieces?.[in_kill_range].team != this.team;
+      }
     });
 
-    const parent_moves = super.get_moves(pieces);
+    const defending = potential_kill_moves.filter((move) => {
+      const in_kill_range = piece_position.indexOf(move);
+      return in_kill_range != -1 && pieces?.[in_kill_range].team == this.team;
+    });
+
+    const parent_moves = super.get_moves(pieces, in_check);
+
+    // prevent move, if exposing piece will result in check
+    if (pieces) {
+      const king = pieces.filter(
+        (piece) => piece instanceof King && piece.team === this.team,
+      )[0] as King;
+
+      const potential_attacking_pieces = pieces.filter(
+        (piece) =>
+          piece.team !== king.team &&
+          piece.get_moves().moves.includes(king.position),
+      );
+
+      const piece_potential_moves = [...parent_moves.moves, ...kill_moves];
+
+      for (const piece of potential_attacking_pieces) {
+        if (
+          piece
+            .get_moves([
+              ...pieces.filter((filt_piece) => filt_piece !== this),
+              ...piece_potential_moves.map(
+                (move) => new Piece("pin-dummy", move, this.team, ""),
+              ),
+            ])
+            .kill_moves.includes(king.position)
+        ) {
+          this.number_of_moves = kill_moves.length;
+
+          return {
+            moves: [],
+            kill_moves,
+            defending,
+          };
+        }
+      }
+    }
 
     const passant_pieces =
       pieces?.filter((piece) => this.check_passant_conditions(piece)) ?? [];
@@ -162,15 +361,42 @@ export class Pawn extends Piece {
     }
 
     if (this.move_count >= 1 || piece_position.includes(additional_movement)) {
-      return { moves: parent_moves.moves, kill_moves };
+      this.number_of_moves = parent_moves.moves.length + kill_moves.length;
+      return { moves: parent_moves.moves, kill_moves, defending };
     }
-    const moves = parent_moves.moves;
+    let moves = super.get_moves(pieces).moves;
     if (moves.length > 0) {
-      moves.push(additional_movement);
+      moves = super.get_moves(pieces, in_check).moves;
+      if (pieces && in_check) {
+        const king = pieces.filter(
+          (piece) => piece instanceof King && piece.team == this.team,
+        )[0] as King;
+        const attacking_pieces = pieces.filter((piece) =>
+          piece.get_moves(pieces).kill_moves.includes(king.position),
+        );
+        if (
+          attacking_pieces.some(
+            (piece) =>
+              !piece
+                .get_moves([
+                  ...pieces,
+                  new Piece("dummy", additional_movement, this.team, ""),
+                ])
+                .kill_moves.includes(king.position),
+          )
+        ) {
+          moves.push(additional_movement);
+        }
+      } else {
+        moves.push(additional_movement);
+      }
     }
+    this.number_of_moves = moves.length + kill_moves.length;
+
     return {
       moves,
       kill_moves,
+      defending,
     };
   }
 
@@ -254,7 +480,7 @@ export class King extends Piece {
     return kill_moves.includes(this.position);
   }
 
-  get_moves(pieces?: Piece[]): { moves: string[]; kill_moves: string[] } {
+  get_moves(pieces?: Piece[], in_check?: boolean) {
     const { x, y } = this.get_cords();
 
     const rooks_to_castle =
@@ -285,6 +511,30 @@ export class King extends Piece {
         return false;
       }) ?? [];
 
+    const enemy_pieces_moves =
+      pieces
+        ?.filter((piece) => this.team !== piece.team)
+        .flatMap((piece) => {
+          const possible_moves =
+            piece instanceof King ? piece.get_moves() : piece.get_moves(pieces);
+
+          return [
+            ...possible_moves.kill_moves,
+            ...possible_moves.moves,
+            ...possible_moves.defending,
+          ];
+        }) ?? [];
+
+    const parent_moves = super.get_moves(pieces);
+
+    parent_moves.kill_moves = parent_moves.kill_moves.filter(
+      (move) => !enemy_pieces_moves?.includes(move),
+    );
+
+    parent_moves.moves = parent_moves.moves.filter(
+      (move) => !enemy_pieces_moves?.includes(move),
+    );
+
     if (
       rooks_to_castle.length > 0 &&
       this.move_count === 0 &&
@@ -297,19 +547,26 @@ export class King extends Piece {
         }) ?? [],
       )
     ) {
-      const parent_moves = super.get_moves(pieces);
       const additional_moves = rooks_to_castle.map((piece) => {
         const cords = piece.get_cords();
         const move_direction = x - cords.x > 0 ? 1 : -1;
         return `${this.covert_cord_to_alphanumeric(x - move_direction * 2)}${y}:${this.covert_cord_to_alphanumeric(cords.x)}${cords.y}-${this.covert_cord_to_alphanumeric(x - move_direction)}${y}`;
       });
 
+      this.number_of_moves =
+        parent_moves.kill_moves.length +
+        parent_moves.moves.length +
+        additional_moves.length;
+
       return {
         ...parent_moves,
         moves: [...parent_moves.moves, ...additional_moves],
       };
     }
-    return super.get_moves(pieces);
+    this.number_of_moves =
+      parent_moves.kill_moves.length + parent_moves.moves.length;
+
+    return parent_moves;
   }
 
   move(position: string) {
