@@ -12,7 +12,7 @@ export default function Board() {
         .map((_, square) => {
           if (is_light_square(square)) {
             return (
-              <div className="tile bg-dark-tile flex p-2 text-xl">
+              <div key={square} className="tile bg-dark-tile flex p-2 text-xl">
                 {is_last_square_in_row(square) ? (
                   <p className="text-light-tile leading-none ml-auto">
                     {get_grid_number_position(square)}
@@ -32,7 +32,10 @@ export default function Board() {
             );
           } else {
             return (
-              <div className="tile bg-light-tile flex p-2 justify-between text-xl">
+              <div
+                key={square}
+                className="tile bg-light-tile flex p-2 justify-between text-xl"
+              >
                 {is_last_row(square) ? (
                   <p className="text-dark-tile leading-none self-end">
                     {get_grid_letter_position(square)}
