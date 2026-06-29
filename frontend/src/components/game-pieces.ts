@@ -65,23 +65,15 @@ export class Piece {
     const { x, y } = get_cords_from_grid_position(this.position);
     this.move_directions.forEach((direction) => {
       for (let count = 1; count <= (direction.count ?? 1); count++) {
-        const move = this.#compass_to_direction(direction);
-        const new_x = x + move.x * count;
-        const new_y = y + move.y * count;
+        const potential_move = this.generate_potential_move(
+          direction,
+          { x, y },
+          count,
+        );
 
-        if (
-          new_x > CONSTANTS.number_of_tile_per_row ||
-          new_x < 1 ||
-          new_y > CONSTANTS.number_of_tile_per_row ||
-          new_y < 1
-        ) {
+        if (!potential_move) {
           break;
         }
-
-        const potential_move = get_grid_position_from_cords({
-          x: new_x,
-          y: new_y,
-        });
 
         const direction_move = Object.keys(direction)
           .join("")
@@ -98,6 +90,30 @@ export class Piece {
       }
     });
     return this;
+  }
+
+  generate_potential_move(
+    direction: CompoassDirection,
+    { x, y }: Record<"x" | "y", number>,
+    count = 1,
+  ) {
+    const move = this.compass_to_direction(direction);
+    const new_x = x + move.x * count;
+    const new_y = y + move.y * count;
+
+    if (
+      new_x > CONSTANTS.number_of_tile_per_row ||
+      new_x < 1 ||
+      new_y > CONSTANTS.number_of_tile_per_row ||
+      new_y < 1
+    ) {
+      return undefined;
+    }
+
+    return get_grid_position_from_cords({
+      x: new_x,
+      y: new_y,
+    });
   }
 
   generate_moves(pieces: Piece[]) {
@@ -150,7 +166,7 @@ export class Piece {
     this.move_count++;
   }
 
-  #compass_to_direction(compass: CompoassDirection) {
+  compass_to_direction(compass: CompoassDirection) {
     if (
       (compass.custom_condition && compass.custom_condition(this)) ||
       !compass.custom_condition
@@ -166,20 +182,59 @@ export class Piece {
 }
 
 export class Pawn extends Piece {
+  direction: Exclude<Cardinal, "e" | "w">;
   constructor(
     position: string,
     team: Teams,
     move_directions?: CompoassDirection[],
   ) {
+    const teamDirection = team === "black" ? "s" : "n";
     super(
       "pawn",
       position,
       team,
       move_directions ?? [
-        { n: 1 },
-        { n: 2, custom_condition: (peice) => peice.move_count === 0 },
+        { [teamDirection]: 1 },
+        {
+          [teamDirection]: 2,
+          custom_condition: (peice) => peice.move_count === 0,
+        },
       ],
     );
+    this.direction = teamDirection;
+  }
+
+  generate_moves(pieces: Piece[]) {
+    super.generate_moves(pieces);
+
+    // genereate pawn kill moves, as it is unique to the other pieces
+    const piece_positions = pieces
+      .filter((piece) => piece.team !== this.team)
+      .map((piece) => piece.position);
+    const { x, y } = get_cords_from_grid_position(this.position);
+
+    const kill_directions = [
+      { [this.direction]: 1, e: 1 },
+      { [this.direction]: 1, w: 1 },
+    ];
+    this.moves.kill =
+      (kill_directions
+        .map((direction) => {
+          const potential_move =
+            this.generate_potential_move(direction, {
+              x,
+              y,
+            }) ?? "";
+
+          if (!piece_positions.includes(potential_move)) {
+            return undefined;
+          }
+
+          return potential_move;
+        })
+        .filter((move) => !!move) as string[]) ?? [];
+
+    return this;
   }
 }
 
