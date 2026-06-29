@@ -10,13 +10,13 @@ import {
   Queen,
   get_translate_values_by_position,
   get_cords_from_grid_position,
+  get_grid_position_from_cords,
 } from "./components/game-pieces";
 import CONSTANTS from "./constants";
 import "./game.css";
+import Promote from "./components/promote-modal";
 
 export default function Game() {
-  const size = (1 / CONSTANTS.number_of_tile_per_row) * 100;
-
   const [pieces, setPieces] = useState<Array<Piece>>([
     ...Array(CONSTANTS.number_of_tile_per_row)
       .fill(null)
@@ -46,14 +46,45 @@ export default function Game() {
     new Rook("h8", "black"),
   ]);
   const [currentPiece, setCurrentPiece] = useState<Piece>();
+  const [pawnToPromote, setPawnToPromote] = useState<Pawn>();
 
   function movePiece(move: string) {
     pieces.forEach((piece) => {
       if (piece === currentPiece) {
         piece.move(move);
+
+        if (
+          piece instanceof Pawn &&
+          piece.position ===
+            get_grid_position_from_cords(
+              piece.direction === "n"
+                ? {
+                    x: get_cords_from_grid_position(piece.position).x,
+                    y: CONSTANTS.number_of_tile_per_row,
+                  }
+                : { x: get_cords_from_grid_position(piece.position).x, y: 1 },
+            )
+        ) {
+          setPawnToPromote(piece);
+        }
       }
     });
     setCurrentPiece(undefined);
+  }
+
+  function promote(pawn_promotion_choice: Piece) {
+    setPieces((pieces) => {
+      const pieces_copy = pieces.map((piece) => {
+        if (piece instanceof Pawn && piece === pawnToPromote) {
+          return pawn_promotion_choice;
+        }
+        return piece;
+      });
+
+      return pieces_copy;
+    });
+
+    setPawnToPromote(undefined);
   }
 
   return (
@@ -71,7 +102,7 @@ export default function Game() {
             setCurrentPiece(piece);
           }}
           style={{
-            width: `${size}%`,
+            width: `${CONSTANTS.piece_size}%`,
             transform: `translate(${piece.get_translate_values()})`,
             backgroundImage: `url("${piece.get_image()}")`,
           }}
@@ -83,7 +114,7 @@ export default function Game() {
           className={`move absolute top-0 left-0 aspect-square flex justify-center items-center`}
           onClick={() => movePiece(move)}
           style={{
-            width: `${size}%`,
+            width: `${CONSTANTS.piece_size}%`,
             transform: `translate(${get_translate_values_by_position(get_cords_from_grid_position(move))})`,
           }}
         >
@@ -109,11 +140,17 @@ export default function Game() {
             movePiece(move);
           }}
           style={{
-            width: `${size}%`,
+            width: `${CONSTANTS.piece_size}%`,
             transform: `translate(${get_translate_values_by_position(get_cords_from_grid_position(move))})`,
           }}
         />
       ))}
+
+      {pawnToPromote ? (
+        <Promote piece={pawnToPromote} promote={promote} />
+      ) : (
+        <></>
+      )}
     </div>
   );
 }
