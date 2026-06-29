@@ -3,6 +3,10 @@ import Board from "./components/board";
 import {
   Piece,
   Pawn,
+  Rook,
+  Knight,
+  King,
+  Bishop,
   Queen,
   get_translate_values_by_position,
   get_cords_from_grid_position,
@@ -19,10 +23,27 @@ export default function Game() {
       .map(
         (_, index) => new Pawn(`${CONSTANTS.alphabet.charAt(index)}2`, "white"),
       ),
-
+    new Rook("a1", "white"),
+    new Knight("b1", "white"),
+    new Bishop("c1", "white"),
     new Queen("d1", "white"),
-
-    new Queen("d4", "black"),
+    new King("e1", "white"),
+    new Bishop("f1", "white"),
+    new Knight("g1", "white"),
+    new Rook("h1", "white"),
+    ...Array(CONSTANTS.number_of_tile_per_row)
+      .fill(null)
+      .map(
+        (_, index) => new Pawn(`${CONSTANTS.alphabet.charAt(index)}7`, "black"),
+      ),
+    new Rook("a8", "black"),
+    new Knight("b8", "black"),
+    new Bishop("c8", "black"),
+    new Queen("d8", "black"),
+    new King("e8", "black"),
+    new Bishop("f8", "black"),
+    new Knight("g8", "black"),
+    new Rook("h8", "black"),
   ]);
   const [currentPiece, setCurrentPiece] = useState<Piece>();
 

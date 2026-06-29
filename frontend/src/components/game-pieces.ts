@@ -33,17 +33,20 @@ export class Piece {
     passive: [],
     defending: [],
   };
+  jump: boolean;
 
   constructor(
     name: string,
     position: string,
     team: Teams,
     move_directions: CompoassDirection[],
+    jump = false,
   ) {
     this.name = name;
     this.position = position;
     this.move_directions = move_directions;
     this.team = team;
+    this.jump = jump;
   }
 
   get_image() {
@@ -84,7 +87,6 @@ export class Piece {
           .join("")
           .replace("count", "")
           .replace("custom_condition", "") as PotentialMoveKeys;
-
         if (
           potential_move === this.position ||
           this.potential_moves[direction_move].includes(potential_move)
@@ -114,12 +116,18 @@ export class Piece {
           pieces[piece_positions.indexOf(move)].team !== this.team
         ) {
           this.moves.kill.push(move);
+          if (this.jump) {
+            continue;
+          }
           break;
         } else if (
           piece_positions.includes(move) &&
           pieces[piece_positions.indexOf(move)].team === this.team
         ) {
           this.moves.defending.push(move);
+          if (this.jump) {
+            continue;
+          }
           break;
         } else {
           this.moves.passive.push(move);
@@ -195,6 +203,95 @@ export class Queen extends Piece {
         { s: 1, w: 1, count: CONSTANTS.number_of_tile_per_row },
         { n: 1, w: 1, count: CONSTANTS.number_of_tile_per_row },
       ],
+    );
+  }
+}
+
+export class King extends Piece {
+  constructor(
+    position: string,
+    team: Teams,
+    move_directions?: CompoassDirection[],
+  ) {
+    super(
+      "king",
+      position,
+      team,
+      move_directions ?? [
+        { n: 1 },
+        { e: 1 },
+        { s: 1 },
+        { w: 1 },
+        { n: 1, e: 1 },
+        { s: 1, e: 1 },
+        { s: 1, w: 1 },
+        { n: 1, w: 1 },
+      ],
+    );
+  }
+}
+
+export class Rook extends Piece {
+  constructor(
+    position: string,
+    team: Teams,
+    move_directions?: CompoassDirection[],
+  ) {
+    super(
+      "rook",
+      position,
+      team,
+      move_directions ?? [
+        { n: 1, count: CONSTANTS.number_of_tile_per_row },
+        { e: 1, count: CONSTANTS.number_of_tile_per_row },
+        { s: 1, count: CONSTANTS.number_of_tile_per_row },
+        { w: 1, count: CONSTANTS.number_of_tile_per_row },
+      ],
+    );
+  }
+}
+
+export class Bishop extends Piece {
+  constructor(
+    position: string,
+    team: Teams,
+    move_directions?: CompoassDirection[],
+  ) {
+    super(
+      "bishop",
+      position,
+      team,
+      move_directions ?? [
+        { n: 1, e: 1, count: CONSTANTS.number_of_tile_per_row },
+        { s: 1, e: 1, count: CONSTANTS.number_of_tile_per_row },
+        { s: 1, w: 1, count: CONSTANTS.number_of_tile_per_row },
+        { n: 1, w: 1, count: CONSTANTS.number_of_tile_per_row },
+      ],
+    );
+  }
+}
+
+export class Knight extends Piece {
+  constructor(
+    position: string,
+    team: Teams,
+    move_directions?: CompoassDirection[],
+  ) {
+    super(
+      "knight",
+      position,
+      team,
+      move_directions ?? [
+        { n: 2, e: 1 },
+        { n: 2, w: 1 },
+        { s: 2, e: 1 },
+        { s: 2, w: 1 },
+        { n: 1, e: 2 },
+        { n: 1, w: 2 },
+        { s: 1, e: 2 },
+        { s: 1, w: 2 },
+      ],
+      true,
     );
   }
 }
