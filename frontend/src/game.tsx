@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Board from "./components/board";
 import {
   Piece,
@@ -18,6 +18,7 @@ import MoveSquare from "./components/squares/move-square";
 import PieceSquare from "./components/squares/piece-square";
 import KillSquare from "./components/squares/kill-square";
 import MovedSqare from "./components/squares/moved-square";
+import InCheckSquare from "./components/squares/in-check-square";
 
 export default function Game() {
   const [pieces, setPieces] = useState<Array<Piece>>([
@@ -52,6 +53,19 @@ export default function Game() {
   const [pawnToPromote, setPawnToPromote] = useState<Pawn>();
   const [lastMovedPiece, setLastMovedPiece] = useState<Piece>();
 
+  const kings = pieces.filter((piece) => piece instanceof King);
+
+  const kingsInCheck = useMemo(() => {
+    return kings.filter((king) =>
+      pieces
+        .reduce(
+          (result, piece) => [...piece.moves.kill, ...result],
+          [] as string[],
+        )
+        .includes(king.position),
+    );
+  }, [currentPiece]);
+
   function movePiece(move: string) {
     pieces.forEach((piece) => {
       if (piece === currentPiece) {
@@ -74,6 +88,7 @@ export default function Game() {
         }
       }
     });
+    generate_moves_for_pieces(pieces);
     setCurrentPiece(undefined);
   }
 
@@ -128,16 +143,35 @@ export default function Game() {
     if (currentPiece && currentPiece === piece) {
       return setCurrentPiece(undefined);
     }
+    setCurrentPiece(piece);
+  }
+
+  function generate_moves_for_piece(piece: Piece) {
     piece.generate_moves(pieces);
+
     if (piece instanceof Pawn) {
       piece.generate_en_passant(pieces, lastMovedPiece as Piece);
     }
-    setCurrentPiece(piece);
   }
+
+  function generate_moves_for_pieces(pieces: Piece[]) {
+    pieces.forEach((piece) => {
+      generate_moves_for_piece(piece);
+    });
+  }
+
+  useEffect(() => {
+    generate_moves_for_pieces(pieces);
+  }, []);
 
   return (
     <div className="game m-auto bg-base w-4/5 max-h-9/12 max-w-[75vh] aspect-square rounded-md overflow-hidden relative">
       <Board />
+
+      {kingsInCheck?.map((king) => (
+        <InCheckSquare key={king.position} position={king.position} />
+      ))}
+
       {lastMovedPiece ? (
         (
           Object.keys(
