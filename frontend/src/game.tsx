@@ -8,13 +8,16 @@ import {
   King,
   Bishop,
   Queen,
-  get_translate_values_by_position,
   get_cords_from_grid_position,
   get_grid_position_from_cords,
 } from "./components/game-pieces";
 import CONSTANTS from "./constants";
 import "./game.css";
 import Promote from "./components/promote-modal";
+import MoveSquare from "./components/squares/move-square";
+import PieceSquare from "./components/squares/piece-square";
+import KillSquare from "./components/squares/kill-square";
+import MovedSqare from "./components/squares/moved-square";
 
 export default function Game() {
   const [pieces, setPieces] = useState<Array<Piece>>([
@@ -107,6 +110,31 @@ export default function Game() {
     movePiece(move);
   }
 
+  function kill_move(move: string) {
+    setPieces((pieces) => {
+      return pieces.filter((piece) => {
+        if (piece.position !== move) {
+          return true;
+        }
+
+        return piece == currentPiece;
+      });
+    });
+
+    movePiece(move);
+  }
+
+  function select_piece(piece: Piece) {
+    if (currentPiece && currentPiece === piece) {
+      return setCurrentPiece(undefined);
+    }
+    piece.generate_moves(pieces);
+    if (piece instanceof Pawn) {
+      piece.generate_en_passant(pieces, lastMovedPiece as Piece);
+    }
+    setCurrentPiece(piece);
+  }
+
   return (
     <div className="game m-auto bg-base w-4/5 max-h-9/12 max-w-[75vh] aspect-square rounded-md overflow-hidden relative">
       <Board />
@@ -115,100 +143,50 @@ export default function Game() {
           Object.keys(
             lastMovedPiece.moves_made[lastMovedPiece.moves_made.length - 1],
           ) as ["from" | "to"]
-        ).map((move) => (
-          <div
-            key={move}
-            className={`last-move absolute top-0 left-0 aspect-square justify-center items-center ${currentPiece?.moves.kill.includes(lastMovedPiece.moves_made[lastMovedPiece.moves_made.length - 1][move]) ? "hidden" : "flex"}`}
-            style={{
-              width: `${CONSTANTS.piece_size}%`,
-              transform: `translate(${get_translate_values_by_position(get_cords_from_grid_position(lastMovedPiece.moves_made[lastMovedPiece.moves_made.length - 1][move]))})`,
-            }}
-          >
-            <div className={`w-full aspect-square move-${move}`} />
-          </div>
-        ))
+        ).map((prepositions) => {
+          const move_made =
+            lastMovedPiece.moves_made[lastMovedPiece.moves_made.length - 1][
+              prepositions
+            ];
+          return (
+            <MovedSqare
+              key={`${prepositions}-${move_made}`}
+              hide={currentPiece?.moves.kill.includes(move_made) ?? false}
+              prepositions={prepositions}
+              move_position={move_made}
+            />
+          );
+        })
       ) : (
         <></>
       )}
       {pieces.map((piece) => (
-        <div
-          key={piece.position}
-          className={`${piece.name} ${piece.team} absolute top-0 left-0 aspect-square bg-center bg-no-repeat bg-size-[85%_85%] ${piece == currentPiece ? "selected" : ""}`}
-          onClick={() => {
-            if (currentPiece && currentPiece === piece) {
-              return setCurrentPiece(undefined);
-            }
-            piece.generate_moves(pieces);
-            if (piece instanceof Pawn) {
-              piece.generate_en_passant(pieces, lastMovedPiece as Piece);
-            }
-            setCurrentPiece(piece);
-          }}
-          style={{
-            width: `${CONSTANTS.piece_size}%`,
-            transform: `translate(${piece.get_translate_values()})`,
-            backgroundImage: `url("${piece.get_image()}")`,
-          }}
+        <PieceSquare
+          key={`${piece.name}-${piece.position}`}
+          piece={piece}
+          selected={currentPiece === piece}
+          on_select={select_piece}
         />
       ))}
+
       {currentPiece?.moves.passive.map((move) => (
-        <div
-          key={move}
-          className={`move absolute top-0 left-0 aspect-square flex justify-center items-center`}
-          onClick={() => movePiece(move)}
-          style={{
-            width: `${CONSTANTS.piece_size}%`,
-            transform: `translate(${get_translate_values_by_position(get_cords_from_grid_position(move))})`,
-          }}
-        >
-          <div className="circle rounded-full w-1/4 aspect-square bg-theme" />
-        </div>
+        <MoveSquare key={move} move_position={move} on_move={movePiece} />
       ))}
 
       {currentPiece instanceof Pawn ? (
         currentPiece.en_passant.map((move) => (
-          <div
-            key={move}
-            className={`move absolute top-0 left-0 aspect-square flex justify-center items-center`}
-            onClick={() => en_passant(move)}
-            style={{
-              width: `${CONSTANTS.piece_size}%`,
-              transform: `translate(${get_translate_values_by_position(get_cords_from_grid_position(move))})`,
-            }}
-          >
-            <div className="circle rounded-full w-1/4 aspect-square bg-theme" />
-          </div>
+          <MoveSquare key={move} move_position={move} on_move={en_passant} />
         ))
       ) : (
         <></>
       )}
 
       {currentPiece?.moves.kill.map((move) => (
-        <div
-          key={move}
-          className={`kill-move absolute top-0 left-0 aspect-square flex justify-center items-center bg-theme`}
-          onClick={() => {
-            setPieces((pieces) => {
-              return pieces.filter((piece) => {
-                if (piece.position !== move) {
-                  return true;
-                }
-
-                return piece == currentPiece;
-              });
-            });
-
-            movePiece(move);
-          }}
-          style={{
-            width: `${CONSTANTS.piece_size}%`,
-            transform: `translate(${get_translate_values_by_position(get_cords_from_grid_position(move))})`,
-          }}
-        />
+        <KillSquare key={move} move_position={move} on_kill_move={kill_move} />
       ))}
 
       {pawnToPromote ? (
-        <Promote piece={pawnToPromote} promote={promote} />
+        <Promote piece={pawnToPromote} on_promotion={promote} />
       ) : (
         <></>
       )}

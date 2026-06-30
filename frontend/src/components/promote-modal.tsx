@@ -7,18 +7,17 @@ import {
   Queen,
   get_translate_values_by_position,
   get_cords_from_grid_position,
-  get_grid_position_from_cords,
 } from "./game-pieces";
-import CONSTANTS from "../constants";
+import BaseSquare from "./squares/base-square";
 
 export default function Promote({
   piece,
-  promote,
+  on_promotion,
 }: {
   piece: Pawn;
-  promote: (choice: Piece) => void;
+  on_promotion: (choice: Piece) => void;
 }) {
-  if (!piece || !promote) {
+  if (!piece || !on_promotion) {
     throw console.error("[react]: Invalid props have been passed in.");
   }
   const promotionOption = [
@@ -33,18 +32,15 @@ export default function Promote({
   return (
     <div className="absolute top-0 left-0 w-full h-full bg-black/30 options">
       {promotionOption.map((option, index) => (
-        <>
-          <div
-            key={`option-${option.position}`}
-            className={`option-${option.name} absolute top-0 left-0 aspect-square bg-gray-500 shadow-xl rounded-[50%] bg-center bg-no-repeat bg-size-[75%_75%] hover:rounded-none hover:cursor-pointer hover:bg-hover-promtion transition-all duration-150 ease-in`}
-            onClick={() => promote(option)}
-            style={{
-              width: `${CONSTANTS.piece_size}%`,
-              transform: `translate(${get_translate_values_by_position({ x, y: y + (piece.direction === "n" ? index * -1 : index) })})`,
-              backgroundImage: `url("${option.get_image()}")`,
-            }}
-          />
-        </>
+        <BaseSquare
+          key={`option-${option.name}-${option.position}`}
+          custom_class={`option-${option.name} bg-gray-500 shadow-xl rounded-[50%] bg-center bg-no-repeat bg-size-[75%_75%] hover:rounded-none hover:cursor-pointer hover:bg-hover-promtion transition-all duration-150 ease-in`}
+          onClick={() => on_promotion(option)}
+          custom_style={{
+            transform: `translate(${get_translate_values_by_position({ x, y: y + (piece.direction === "n" ? index * -1 : index) })})`,
+            backgroundImage: `url("${option.get_image()}")`,
+          }}
+        />
       ))}
     </div>
   );
