@@ -26,7 +26,7 @@ export class Piece {
   potential_moves: Record<PotentialMoveKeys, string[]> = structuredClone(
     DEFAULT_POTENTIAL_MOVES,
   );
-  move_count = 0;
+  moves_made: Array<Record<"from" | "to", string>> = [];
   team: Teams;
   moves: Record<"kill" | "passive" | "defending", string[]> = {
     kill: [],
@@ -162,8 +162,8 @@ export class Piece {
       );
     }
 
+    this.moves_made.push({ from: this.position, to: move });
     this.position = move;
-    this.move_count++;
   }
 
   compass_to_direction(compass: CompoassDirection) {
@@ -183,6 +183,8 @@ export class Piece {
 
 export class Pawn extends Piece {
   direction: Exclude<Cardinal, "e" | "w">;
+  en_passant: string[] = [];
+
   constructor(
     position: string,
     team: Teams,
@@ -197,11 +199,53 @@ export class Pawn extends Piece {
         { [teamDirection]: 1 },
         {
           [teamDirection]: 2,
-          custom_condition: (peice) => peice.move_count === 0,
+          custom_condition: (peice) => peice.moves_made.length === 0,
         },
       ],
     );
     this.direction = teamDirection;
+  }
+
+  generate_en_passant(pieces: Piece[], last_moved_piece: Piece) {
+    if (!last_moved_piece) {
+      return this;
+    }
+
+    const { x, y } = get_cords_from_grid_position(this.position);
+    this.en_passant = pieces
+      .filter((piece) => {
+        // condition ensures, pieces we are looking at are pawns, pawn from opposing team with only one move count
+        // last check ensures its the first time this opportunity was avaliable as en passant is only avaliable
+        // on immediate turn
+        if (
+          piece instanceof Pawn &&
+          piece.team !== this.team &&
+          piece.moves_made.length === 1 &&
+          (piece === last_moved_piece || this === last_moved_piece)
+        ) {
+          const from_cords = get_cords_from_grid_position(
+            piece.moves_made[0].from,
+          );
+          const to_cords = get_cords_from_grid_position(piece.moves_made[0].to);
+          // pawn moved two squares on the first move and its beside current piece
+          return (
+            Math.abs(from_cords.y - to_cords.y) === 2 &&
+            y === to_cords.y &&
+            Math.abs(x - to_cords.x) === 1
+          );
+        }
+        return false;
+      })
+      .map((pawn) => {
+        const { x, y } = get_cords_from_grid_position(pawn.position);
+
+        return get_grid_position_from_cords({
+          x,
+          y: y + (this.direction === "n" ? 1 : -1),
+        });
+      });
+
+    return this;
   }
 
   generate_moves(pieces: Piece[]) {
@@ -235,6 +279,22 @@ export class Pawn extends Piece {
         .filter((move) => !!move) as string[]) ?? [];
 
     return this;
+  }
+
+  move(move: string) {
+    const all_moves = [
+      ...this.moves.passive,
+      ...this.moves.kill,
+      ...this.en_passant,
+    ];
+    if (!all_moves.includes(move)) {
+      throw console.error(
+        `[chess] failed to move piece, as ${move} is not legal`,
+      );
+    }
+
+    this.moves_made.push({ from: this.position, to: move });
+    this.position = move;
   }
 }
 

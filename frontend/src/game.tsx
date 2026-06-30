@@ -47,11 +47,13 @@ export default function Game() {
   ]);
   const [currentPiece, setCurrentPiece] = useState<Piece>();
   const [pawnToPromote, setPawnToPromote] = useState<Pawn>();
+  const [lastMovedPiece, setLastMovedPiece] = useState<Piece>();
 
   function movePiece(move: string) {
     pieces.forEach((piece) => {
       if (piece === currentPiece) {
         piece.move(move);
+        setLastMovedPiece(piece);
 
         if (
           piece instanceof Pawn &&
@@ -87,9 +89,47 @@ export default function Game() {
     setPawnToPromote(undefined);
   }
 
+  function en_passant(move: string) {
+    const { x, y } = get_cords_from_grid_position(move);
+    const piece_to_remove_position = get_grid_position_from_cords({
+      x,
+      y: y + ((currentPiece as Pawn)!.direction === "n" ? -1 : 1),
+    });
+
+    setPieces((pieces) => {
+      return pieces.filter((piece) => {
+        return !(
+          piece instanceof Pawn && piece.position === piece_to_remove_position
+        );
+      });
+    });
+
+    movePiece(move);
+  }
+
   return (
     <div className="game m-auto bg-base w-4/5 max-h-9/12 max-w-[75vh] aspect-square rounded-md overflow-hidden relative">
       <Board />
+      {lastMovedPiece ? (
+        (
+          Object.keys(
+            lastMovedPiece.moves_made[lastMovedPiece.moves_made.length - 1],
+          ) as ["from" | "to"]
+        ).map((move) => (
+          <div
+            key={move}
+            className={`last-move absolute top-0 left-0 aspect-square justify-center items-center ${currentPiece?.moves.kill.includes(lastMovedPiece.moves_made[lastMovedPiece.moves_made.length - 1][move]) ? "hidden" : "flex"}`}
+            style={{
+              width: `${CONSTANTS.piece_size}%`,
+              transform: `translate(${get_translate_values_by_position(get_cords_from_grid_position(lastMovedPiece.moves_made[lastMovedPiece.moves_made.length - 1][move]))})`,
+            }}
+          >
+            <div className={`w-full aspect-square move-${move}`} />
+          </div>
+        ))
+      ) : (
+        <></>
+      )}
       {pieces.map((piece) => (
         <div
           key={piece.position}
@@ -99,6 +139,9 @@ export default function Game() {
               return setCurrentPiece(undefined);
             }
             piece.generate_moves(pieces);
+            if (piece instanceof Pawn) {
+              piece.generate_en_passant(pieces, lastMovedPiece as Piece);
+            }
             setCurrentPiece(piece);
           }}
           style={{
@@ -121,6 +164,24 @@ export default function Game() {
           <div className="circle rounded-full w-1/4 aspect-square bg-theme" />
         </div>
       ))}
+
+      {currentPiece instanceof Pawn ? (
+        currentPiece.en_passant.map((move) => (
+          <div
+            key={move}
+            className={`move absolute top-0 left-0 aspect-square flex justify-center items-center`}
+            onClick={() => en_passant(move)}
+            style={{
+              width: `${CONSTANTS.piece_size}%`,
+              transform: `translate(${get_translate_values_by_position(get_cords_from_grid_position(move))})`,
+            }}
+          >
+            <div className="circle rounded-full w-1/4 aspect-square bg-theme" />
+          </div>
+        ))
+      ) : (
+        <></>
+      )}
 
       {currentPiece?.moves.kill.map((move) => (
         <div
