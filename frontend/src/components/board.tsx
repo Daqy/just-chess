@@ -5,7 +5,11 @@ const board_size = CONSTANTS.number_of_tile_per_row ** 2;
 export default function Board() {
   return (
     <div
-      className={`board absolute w-full h-full grid grid-cols-${CONSTANTS.number_of_tile_per_row} grid-rows-${CONSTANTS.number_of_tile_per_row}`}
+      className={`board absolute w-full h-full grid`}
+      style={{
+        gridTemplateColumns: `repeat(${CONSTANTS.number_of_tile_per_row}, minmax(0, 1fr))`,
+        gridTemplateRows: `repeat(${CONSTANTS.number_of_tile_per_row}, minmax(0, 1fr))`,
+      }}
     >
       {Array(board_size)
         .fill(null)
