@@ -409,6 +409,9 @@ export class Queen extends Piece {
 }
 
 export class King extends Piece {
+  castle_moves: string[] = [];
+  castle: Record<string, Rook> = {};
+
   constructor(
     position: string,
     team: Teams,
@@ -480,6 +483,82 @@ export class King extends Piece {
     }
 
     return this;
+  }
+
+  generate_castle(pieces: Piece[], in_check: boolean) {
+    this.castle = {};
+    this.castle_moves = [];
+
+    if (this.moves_made.length > 0 || in_check) {
+      return this;
+    }
+
+    const castles = pieces.filter(
+      (piece) =>
+        piece instanceof Rook &&
+        piece.team === this.team &&
+        piece.moves_made.length === 0 &&
+        piece.moves.defending.includes(this.position),
+    );
+
+    const positions_in_between = castles.map((rook) => {
+      const { x, y } = get_cords_from_grid_position(this.position);
+      const { x: rook_x } = get_cords_from_grid_position(rook.position);
+
+      // hard coded 2 as the king will only ever move 2 squares when castling, so we only need to check the 2 squares in between
+      const positions = Array.from(Array(2).keys()).map((inbetween) => {
+        return get_grid_position_from_cords({
+          x: x + (rook_x > x ? inbetween + 1 : -(inbetween + 1)),
+          y,
+        });
+      });
+
+      return positions;
+    });
+
+    castles.forEach((rook, index) => {
+      if (
+        pieces.some(
+          (piece) =>
+            piece !== this &&
+            piece !== rook &&
+            piece.team !== this.team &&
+            positions_in_between[index].some((position) =>
+              piece.moves.passive.includes(position),
+            ),
+        )
+      ) {
+        return;
+      }
+
+      const { x, y } = get_cords_from_grid_position(this.position);
+      const { x: rook_x } = get_cords_from_grid_position(rook.position);
+
+      const move_position = get_grid_position_from_cords({
+        x: x + (rook_x > x ? 2 : -2),
+        y,
+      });
+      this.castle_moves.push(move_position);
+      this.castle[move_position] = rook;
+    });
+
+    return this;
+  }
+
+  move(move: string) {
+    const all_moves = [
+      ...this.moves.passive,
+      ...this.moves.kill,
+      ...this.castle_moves,
+    ];
+    if (!all_moves.includes(move)) {
+      throw console.error(
+        `[chess] failed to move piece, as ${move} is not legal`,
+      );
+    }
+
+    this.moves_made.push({ from: this.position, to: move });
+    this.position = move;
   }
 }
 

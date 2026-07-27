@@ -126,6 +126,23 @@ export default function Game() {
     movePiece(move);
   }
 
+  function castle(move: string) {
+    const rook_to_move = (currentPiece as King).castle[move];
+    pieces.map((piece) => {
+      if (piece === rook_to_move) {
+        const { x, y } = get_cords_from_grid_position(move);
+        const { x: rook_x } = get_cords_from_grid_position(piece.position);
+        piece.position = get_grid_position_from_cords({
+          x: x + (rook_x > x ? -1 : 1),
+          y,
+        });
+      }
+
+      return piece;
+    });
+    movePiece(move);
+  }
+
   function kill_move(move: string) {
     setPieces((pieces) => {
       return pieces.filter((piece) => {
@@ -155,6 +172,13 @@ export default function Game() {
 
     if (piece instanceof Pawn) {
       piece.generate_en_passant(pieces, lastMovedPiece as Piece);
+    }
+
+    if (piece instanceof King) {
+      piece.generate_castle(
+        pieces,
+        kingsInCheck?.some((king) => king.team === piece.team),
+      );
     }
   }
 
@@ -243,6 +267,14 @@ export default function Game() {
       {currentPiece instanceof Pawn ? (
         currentPiece.en_passant.map((move) => (
           <MoveSquare key={move} move_position={move} on_move={en_passant} />
+        ))
+      ) : (
+        <></>
+      )}
+
+      {currentPiece instanceof King ? (
+        currentPiece.castle_moves.map((move) => (
+          <MoveSquare key={move} move_position={move} on_move={castle} />
         ))
       ) : (
         <></>
