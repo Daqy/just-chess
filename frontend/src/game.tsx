@@ -52,6 +52,7 @@ export default function Game() {
   const [currentPiece, setCurrentPiece] = useState<Piece>();
   const [pawnToPromote, setPawnToPromote] = useState<Pawn>();
   const [lastMovedPiece, setLastMovedPiece] = useState<Piece>();
+  const [turn, setTurn] = useState<"white" | "black">("white");
 
   const kings = pieces.filter((piece) => piece instanceof King);
 
@@ -90,6 +91,8 @@ export default function Game() {
     });
     generate_moves_for_pieces(pieces);
     setCurrentPiece(undefined);
+
+    setTurn((turn) => (turn === "white" ? "black" : "white"));
   }
 
   function promote(pawn_promotion_choice: Piece) {
@@ -158,6 +161,9 @@ export default function Game() {
   }
 
   function select_piece(piece: Piece) {
+    if (piece.team !== turn) {
+      return;
+    }
     if (currentPiece && currentPiece === piece) {
       return setCurrentPiece(undefined);
     }
