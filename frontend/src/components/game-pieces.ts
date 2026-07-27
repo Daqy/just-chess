@@ -116,7 +116,7 @@ export class Piece {
     });
   }
 
-  generate_moves(pieces: Piece[]) {
+  generate_moves(pieces: Piece[], in_check = false) {
     this.generate_potential_moves();
 
     this.moves.kill = [];
@@ -125,15 +125,58 @@ export class Piece {
 
     const piece_positions = pieces.map((piece) => piece.position);
 
+    const king = pieces.filter(
+      (piece) => piece instanceof King && piece.team == this.team,
+    )[0];
+    const attacking_pieces = pieces.filter(
+      (piece) => in_check && piece.moves.kill.includes(king.position),
+    );
+
+    const pontential_attacking_pieces = pieces.filter((piece) => {
+      if (piece.team === this.team) {
+        return false;
+      }
+      for (const move of Object.values(piece.potential_moves)) {
+        if (move.includes(king.position)) {
+          return true;
+        }
+      }
+      return false;
+    });
+
+    const pieces_in_way_of_attacking_pieces = pontential_attacking_pieces
+      .map((piece) =>
+        pieces.filter((p) => {
+          for (const move of Object.values(piece.potential_moves)) {
+            if (
+              move.includes(king.position) &&
+              move.includes(p.position) &&
+              !(p instanceof King)
+            ) {
+              return true;
+            }
+          }
+          return false;
+        }),
+      )
+      .filter((pieces) => pieces.length > 0 && pieces.includes(this));
+
     for (const direction in this.potential_moves) {
       for (const move of this.potential_moves[direction as PotentialMoveKeys]) {
         if (
           piece_positions.includes(move) &&
           pieces[piece_positions.indexOf(move)].team !== this.team
         ) {
-          this.moves.kill.push(move);
-          if (this.jump) {
-            continue;
+          // If in check, only legal kill is to kill the piece that is attacking the king
+          if (in_check) {
+            if (attacking_pieces.some((piece) => piece.position === move)) {
+              this.moves.kill.push(move);
+            }
+          } else {
+            this.moves.kill.push(move);
+            if (this.jump) {
+              continue;
+            }
           }
           break;
         } else if (
@@ -146,7 +189,31 @@ export class Piece {
           }
           break;
         } else {
-          this.moves.passive.push(move);
+          // If in check, only legal move is to block the path of attacking piece
+          if (in_check) {
+            if (
+              attacking_pieces.some(
+                (piece) =>
+                  !piece.jump &&
+                  piece.potential_moves[
+                    direction as PotentialMoveKeys
+                  ].includes(move),
+              )
+            ) {
+              this.moves.passive.push(move);
+            }
+          } else {
+            if (
+              pieces_in_way_of_attacking_pieces.every(
+                (pieces) =>
+                  pieces.length !== 1 ||
+                  (pieces.length > 1 && pieces[0] === this),
+              ) ||
+              pieces_in_way_of_attacking_pieces.length === 0
+            ) {
+              this.moves.passive.push(move);
+            }
+          }
         }
       }
     }
@@ -248,8 +315,15 @@ export class Pawn extends Piece {
     return this;
   }
 
-  generate_moves(pieces: Piece[]) {
-    super.generate_moves(pieces);
+  generate_moves(pieces: Piece[], in_check = false) {
+    super.generate_moves(pieces, in_check);
+
+    const king = pieces.filter(
+      (piece) => piece instanceof King && piece.team == this.team,
+    )[0];
+    const attacking_pieces = pieces.filter(
+      (piece) => in_check && piece.moves.kill.includes(king.position),
+    );
 
     // genereate pawn kill moves, as it is unique to the other pieces
     const piece_positions = pieces
@@ -271,6 +345,18 @@ export class Pawn extends Piece {
             }) ?? "";
 
           if (!piece_positions.includes(potential_move)) {
+            return undefined;
+          }
+
+          if (in_check) {
+            if (
+              attacking_pieces.some(
+                (piece) => piece.position === potential_move,
+              )
+            ) {
+              return potential_move;
+            }
+
             return undefined;
           }
 
@@ -343,6 +429,57 @@ export class King extends Piece {
         { n: 1, w: 1 },
       ],
     );
+  }
+
+  generate_moves(pieces: Piece[], _in_check = false) {
+    this.generate_potential_moves();
+
+    this.moves.kill = [];
+    this.moves.passive = [];
+    this.moves.defending = [];
+
+    const enemy_pieces = pieces.filter((piece) => piece.team !== this.team);
+
+    const potential_enemy_attack_moves = enemy_pieces.flatMap((piece) => [
+      ...piece.moves.passive,
+      ...piece.moves.kill,
+    ]);
+
+    const defended_pieces = enemy_pieces.flatMap(
+      (piece) => piece.moves.defending,
+    );
+    const piece_positions = pieces.map((piece) => piece.position);
+
+    for (const direction in this.potential_moves) {
+      for (const move of this.potential_moves[direction as PotentialMoveKeys]) {
+        if (
+          piece_positions.includes(move) &&
+          pieces[piece_positions.indexOf(move)].team !== this.team
+        ) {
+          if (defended_pieces.includes(move)) {
+            break;
+          }
+          this.moves.kill.push(move);
+          if (this.jump) {
+            continue;
+          }
+          break;
+        } else if (
+          piece_positions.includes(move) &&
+          pieces[piece_positions.indexOf(move)].team === this.team
+        ) {
+          this.moves.defending.push(move);
+          if (this.jump) {
+            continue;
+          }
+          break;
+        } else if (!potential_enemy_attack_moves.includes(move)) {
+          this.moves.passive.push(move);
+        }
+      }
+    }
+
+    return this;
   }
 }
 

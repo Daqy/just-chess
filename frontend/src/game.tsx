@@ -64,7 +64,7 @@ export default function Game() {
         )
         .includes(king.position),
     );
-  }, [currentPiece]);
+  }, [currentPiece, pieces]);
 
   function movePiece(move: string) {
     pieces.forEach((piece) => {
@@ -101,6 +101,7 @@ export default function Game() {
         return piece;
       });
 
+      generate_moves_for_pieces(pieces_copy);
       return pieces_copy;
     });
 
@@ -147,7 +148,10 @@ export default function Game() {
   }
 
   function generate_moves_for_piece(piece: Piece) {
-    piece.generate_moves(pieces);
+    piece.generate_moves(
+      pieces,
+      kingsInCheck?.some((king) => king.team === piece.team),
+    );
 
     if (piece instanceof Pawn) {
       piece.generate_en_passant(pieces, lastMovedPiece as Piece);
@@ -160,9 +164,38 @@ export default function Game() {
     });
   }
 
+  function get_remaining_moves(king: King) {
+    return pieces.reduce((result, current) => {
+      if (current.team !== king.team) {
+        return result;
+      }
+
+      return result + current.moves.kill.length + current.moves.passive.length;
+    }, 0);
+  }
+
+  function check_checkmate(kings: King[]) {
+    kings.forEach((king) => {
+      const remaining_moves = get_remaining_moves(king);
+
+      if (
+        king.moves.passive.length === 0 &&
+        king.moves.kill.length === 0 &&
+        remaining_moves === 0
+      ) {
+        console.log("checkmate");
+      }
+    });
+  }
+
   useEffect(() => {
     generate_moves_for_pieces(pieces);
   }, []);
+
+  useEffect(() => {
+    generate_moves_for_pieces(pieces);
+    check_checkmate(kingsInCheck);
+  }, [kingsInCheck]);
 
   return (
     <div className="game m-auto bg-base w-4/5 max-h-9/12 max-w-[75vh] aspect-square rounded-md overflow-hidden relative">
