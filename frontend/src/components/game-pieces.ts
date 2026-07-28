@@ -1,4 +1,7 @@
 import CONSTANTS from "../constants";
+import { SnowflakeId } from "@akashrajpurohit/snowflake-id";
+
+const snowflake = SnowflakeId();
 
 type Cardinal = "n" | "e" | "s" | "w";
 
@@ -20,6 +23,7 @@ const DEFAULT_POTENTIAL_MOVES = Object.freeze({
   nw: [],
 });
 export class Piece {
+  key: string;
   name: string;
   position: string;
   move_directions: CompoassDirection[];
@@ -42,6 +46,7 @@ export class Piece {
     move_directions: CompoassDirection[],
     jump = false,
   ) {
+    this.key = snowflake.generate();
     this.name = name;
     this.position = position;
     this.move_directions = move_directions;

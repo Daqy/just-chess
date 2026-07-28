@@ -265,7 +265,7 @@ export default function Game() {
       )}
       {pieces.map((piece) => (
         <PieceSquare
-          key={`${piece.name}-${piece.position}`}
+          key={piece.key}
           piece={piece}
           selected={currentPiece === piece}
           on_select={select_piece}

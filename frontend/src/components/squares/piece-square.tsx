@@ -12,7 +12,7 @@ export default function PieceSquare({
 }) {
   return (
     <BaseSquare
-      custom_class={`${piece.name} ${piece.team} bg-center bg-no-repeat bg-size-[85%_85%]  ${selected ? "selected" : ""}`}
+      custom_class={`${piece.name} ${piece.team} bg-center bg-no-repeat bg-size-[85%_85%]  ${selected ? "selected" : ""} transition-transform duration-150 ease-in`}
       onClick={() => on_select(piece)}
       custom_style={{
         backgroundImage: `url("${piece.get_image()}")`,

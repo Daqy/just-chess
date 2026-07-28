@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@akashrajpurohit/snowflake-id':
+        specifier: ^2.0.0
+        version: 2.0.0
       '@tailwindcss/vite':
         specifier: ^4.3.1
         version: 4.3.1(vite@8.0.16(@types/node@24.13.2)(jiti@2.7.0))
@@ -59,6 +62,9 @@ importers:
         version: 8.0.16(@types/node@24.13.2)(jiti@2.7.0)
 
 packages:
+
+  '@akashrajpurohit/snowflake-id@2.0.0':
+    resolution: {integrity: sha512-9En2OKHBOO39vztHUxHUh/Xh6wTI1lEQ9c0ivr7QX3ozaKgs770TRJrgtBbQBeLLbMoLGG3fBk3otAlSY440pw==}
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -1047,6 +1053,8 @@ packages:
     resolution: {integrity: sha512-ytENFjIJFl2UwYglde2jchW2Hwm4GJFLDiSXWdTrJQBIN9Fcyp7n4DhxJEiWNAJMV1/BqWfW/kkg71UDcHJyTQ==}
 
 snapshots:
+
+  '@akashrajpurohit/snowflake-id@2.0.0': {}
 
   '@babel/code-frame@7.29.7':
     dependencies:
