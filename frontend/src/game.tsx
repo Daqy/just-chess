@@ -19,6 +19,11 @@ import PieceSquare from "./components/squares/piece-square";
 import KillSquare from "./components/squares/kill-square";
 import MovedSqare from "./components/squares/moved-square";
 import InCheckSquare from "./components/squares/in-check-square";
+import MoveAudio from "./assets/Move.mp3";
+import CaptureAudio from "./assets/Capture.mp3";
+
+const move_audio = new Audio(MoveAudio);
+const capture_audio = new Audio(CaptureAudio);
 
 export default function Game() {
   const [pieces, setPieces] = useState<Array<Piece>>([
@@ -67,7 +72,7 @@ export default function Game() {
     );
   }, [currentPiece, pieces]);
 
-  function movePiece(move: string) {
+  function movePiece(move: string, audio = move_audio) {
     pieces.forEach((piece) => {
       if (piece === currentPiece) {
         piece.move(move);
@@ -89,6 +94,7 @@ export default function Game() {
         }
       }
     });
+    audio.play();
     generate_moves_for_pieces(pieces);
     setCurrentPiece(undefined);
 
@@ -126,7 +132,7 @@ export default function Game() {
       });
     });
 
-    movePiece(move);
+    movePiece(move, capture_audio);
   }
 
   function castle(move: string) {
@@ -157,7 +163,7 @@ export default function Game() {
       });
     });
 
-    movePiece(move);
+    movePiece(move, capture_audio);
   }
 
   function select_piece(piece: Piece) {
