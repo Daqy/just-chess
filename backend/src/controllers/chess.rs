@@ -1,0 +1,187 @@
+use std::sync::Arc;
+
+use axum::{
+  extract::{
+    State, WebSocketUpgrade,
+    ws::{Message, WebSocket},
+  },
+  response::Response,
+};
+use axum_extra::extract::CookieJar;
+use chrono::NaiveTime;
+use futures::{SinkExt, stream::StreamExt};
+use serde::{Deserialize, Serialize};
+use tokio::sync::broadcast;
+
+use crate::{AppState, RoomState};
+
+pub async fn handler(
+  ws: WebSocketUpgrade,
+  State(state): State<Arc<AppState>>,
+  cookies: CookieJar,
+) -> Result<Response, String> {
+  let user_id = cookies
+    .get("user_id")
+    .ok_or("User cookie not found".to_string())
+    .map_err(|_| "User cookie not found".to_string())?
+    .value()
+    .parse::<i64>()
+    .map_err(|_| "Invalid user_id cookie".to_string())?;
+
+  Ok(ws.on_upgrade(move |socket| handle_socket(socket, state, user_id.clone())))
+}
+
+enum GameState {
+  WaitingForPlayers,
+  InProgress,
+  Finished,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+#[serde(tag = "type")]
+enum SocketRxMessage {
+  #[serde(rename = "join-game")]
+  JoinGame,
+  #[serde(rename = "move")]
+  Move { from: String, to: String },
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+struct GameClock {
+  white_time: NaiveTime,
+  black_time: NaiveTime,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+#[serde(tag = "type")]
+enum SocketResMessage {
+  #[serde(rename = "user-joined")]
+  UserJoined,
+  #[serde(rename = "move")]
+  Move {
+    from: String,
+    to: String,
+    clock: GameClock,
+  },
+}
+
+async fn handle_socket(socket: WebSocket, state: Arc<AppState>, user: i64) {
+  let (mut sender, mut receiver) = socket.split();
+
+  let mut tx = None::<broadcast::Sender<String>>;
+  let mut roomid = String::new();
+
+  while let Some(Ok(msg)) = receiver.next().await {
+    if let Message::Text(msg) = msg {
+      println!("msg, {:?}", msg);
+
+      #[derive(Deserialize)]
+      struct Connect {
+        roomid: String,
+      }
+
+      let connect: Connect = match serde_json::from_str(&msg) {
+        Ok(connect) => connect,
+        Err(error) => {
+          tracing::error!(%error);
+          let _ = sender
+            .send(Message::Text(String::from(
+              "Failed to parse connect message",
+            )))
+            .await;
+          break;
+        }
+      };
+      // when user joins room, just add another entry to the state, just like below and then send a emit on the client, see if message is only recieved in that socket.
+
+      {
+        let mut rooms = state.rooms.lock().unwrap();
+
+        roomid = connect.roomid.clone();
+        let room = rooms.entry(connect.roomid).or_insert_with(RoomState::new);
+
+        tx = Some(room.tx.clone());
+
+        if !room.user_set.contains(&user) {
+          room.user_set.insert(user);
+        }
+      }
+
+      if tx.is_some() {
+        break;
+      } else {
+        let _ = sender
+          .send(Message::Text(String::from("Username already in room.")))
+          .await;
+
+        return;
+      }
+    }
+  }
+
+  let tx = tx.unwrap();
+
+  let mut rx: broadcast::Receiver<String> = tx.subscribe();
+
+  // Send joined message to all subscribers.
+  let msg = format!("{} joined {}.", user, roomid);
+  tracing::debug!("{}", msg);
+  let _ = tx.send(msg);
+
+  let send_roomid = roomid.clone();
+  let mut send_task = tokio::spawn(async move {
+    while let Ok(msg) = rx.recv().await {
+      println!("[{}:send]: {:?}", send_roomid, msg);
+      // In any websocket error, break loop.
+      if sender.send(Message::Text(msg)).await.is_err() {
+        break;
+      }
+    }
+  });
+
+  let mut recv_task = {
+    // Clone things we want to pass to the receiving task.
+    let tx: broadcast::Sender<String> = tx.clone();
+    // let name = user.username.clone();
+    let roomid = roomid.clone();
+    // let recv_pool = state.pool.clone();
+
+    // This task will receive messages from client and send them to broadcast subscribers.
+    tokio::spawn(async move {
+      while let Some(Ok(Message::Text(text))) = receiver.next().await {
+        println!("[{}:recv]: {:?}", roomid, text);
+
+        let packets: SocketRxMessage = match serde_json::from_str(&text) {
+          Ok(msg) => msg,
+          Err(er) => {
+            println!("{:?}", er);
+            break;
+          }
+        };
+
+        match packets {
+          SocketRxMessage::JoinGame => {
+            let msg = format!("{} joined {}.", user, roomid);
+            tracing::debug!("{}", msg);
+            let _ = tx.send(msg);
+          }
+          _ => {
+            println!("Unknown message type");
+          }
+        }
+      }
+    })
+  };
+
+  tokio::select! {
+  _ = (&mut send_task) => recv_task.abort(),
+  _ = (&mut recv_task) => send_task.abort(),
+  };
+
+  let msg = format!("{} left {}.", user, roomid);
+  tracing::debug!("{}", msg);
+  let _ = tx.send(msg);
+  let mut rooms = state.rooms.lock().unwrap();
+
+  rooms.get_mut(&roomid).unwrap().user_set.remove(&user);
+}
