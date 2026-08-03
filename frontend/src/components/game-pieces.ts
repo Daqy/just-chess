@@ -8,7 +8,7 @@ type Cardinal = "n" | "e" | "s" | "w";
 type CompoassDirection = Partial<Record<Cardinal | "count", number>> &
   Partial<Record<"custom_condition", (piece: Piece) => boolean>>;
 
-type Teams = "white" | "black";
+export type Teams = "white" | "black";
 
 type PotentialMoveKeys = Cardinal | "nw" | "ne" | "sw" | "se";
 
@@ -149,8 +149,8 @@ export class Piece {
       return false;
     });
 
-    const pieces_in_way_of_attacking_pieces = pontential_attacking_pieces
-      .map((piece) =>
+    const pieces_in_way_of_attacking_pieces = pontential_attacking_pieces.map(
+      (piece) =>
         pieces.filter((p) => {
           for (const move of Object.values(piece.potential_moves)) {
             if (
@@ -163,8 +163,7 @@ export class Piece {
           }
           return false;
         }),
-      )
-      .filter((pieces) => pieces.length > 0 && pieces.includes(this));
+    );
 
     for (const direction in this.potential_moves) {
       for (const move of this.potential_moves[direction as PotentialMoveKeys]) {
@@ -197,26 +196,72 @@ export class Piece {
           // If in check, only legal move is to block the path of attacking piece
           if (in_check) {
             if (
-              attacking_pieces.some(
-                (piece) =>
-                  !piece.jump &&
-                  piece.potential_moves[
-                    direction as PotentialMoveKeys
-                  ].includes(move),
-              )
+              attacking_pieces.some((piece) => {
+                let directions: PotentialMoveKeys;
+                for (directions in piece.potential_moves) {
+                  if (
+                    piece.potential_moves[directions].includes(king.position)
+                  ) {
+                    const index_of_king = piece.potential_moves[
+                      directions
+                    ].indexOf(king.position);
+                    const index_of_move =
+                      piece.potential_moves[directions].indexOf(move);
+
+                    if (
+                      index_of_move < index_of_king &&
+                      index_of_move !== -1 &&
+                      (pieces_in_way_of_attacking_pieces.length === 0 ||
+                        !pieces_in_way_of_attacking_pieces.some((pieces) =>
+                          pieces.includes(this),
+                        ))
+                    ) {
+                      return !piece.jump;
+                    }
+                  }
+                }
+                return false;
+              })
             ) {
               this.moves.passive.push(move);
             }
           } else {
-            if (
-              pieces_in_way_of_attacking_pieces.every(
-                (pieces) =>
-                  pieces.length !== 1 ||
-                  (pieces.length > 1 && pieces[0] === this),
-              ) ||
-              pieces_in_way_of_attacking_pieces.length === 0
-            ) {
+            if (pieces_in_way_of_attacking_pieces.length === 0) {
               this.moves.passive.push(move);
+            } else {
+              pieces_in_way_of_attacking_pieces.forEach((pieces, index) => {
+                if (!pieces.includes(this)) {
+                  if (
+                    pieces_in_way_of_attacking_pieces.some((pieces) =>
+                      pieces.includes(this),
+                    )
+                  ) {
+                    return;
+                  }
+                  // piece isn't blocking an attacking piece, so every passive move is fine
+                  return this.moves.passive.push(move);
+                }
+                if (pieces.length === 1) {
+                  // cant move? unless in in direction of attacking piece
+
+                  let directions: PotentialMoveKeys;
+                  for (directions in this.potential_moves) {
+                    if (
+                      this.potential_moves[directions].includes(
+                        pontential_attacking_pieces[index].position,
+                      ) &&
+                      this.potential_moves[directions].includes(move)
+                    ) {
+                      return this.moves.passive.push(move);
+                    }
+                  }
+                } else {
+                  // if multiple pieces are blocking the path from the same team then allow piece to move anywhere
+                  if (pieces.filter((p) => p.team === this.team).length > 1) {
+                    return this.moves.passive.push(move);
+                  }
+                }
+              });
             }
           }
         }
@@ -482,7 +527,41 @@ export class King extends Piece {
           }
           break;
         } else if (!potential_enemy_attack_moves.includes(move)) {
-          this.moves.passive.push(move);
+          // this mess over here, is to check whether, the king can move behind another piece, to ensure safety, but also prevents the king from
+          // moving to a position that would be marked as potentially attacking move but is being blocked by itself.
+          const has_attacking_spaces = enemy_pieces.some((piece) => {
+            let moves: PotentialMoveKeys;
+            for (moves in piece.potential_moves) {
+              if (piece.potential_moves[moves].includes(move)) {
+                const ally_pieces = pieces.filter(
+                  (piece) => piece.team === this.team && piece !== this,
+                );
+                if (
+                  ally_pieces.some((ally_piece) => {
+                    return (
+                      piece.potential_moves[moves].includes(
+                        ally_piece.position,
+                      ) &&
+                      piece.potential_moves[moves].indexOf(
+                        ally_piece.position,
+                      ) < piece.potential_moves[moves].indexOf(move)
+                    );
+                  })
+                ) {
+                  return false;
+                }
+                console.log(
+                  `tryng to move to: ${move}, but blocked by ${piece} or ${ally_pieces}`,
+                );
+                return true;
+              }
+            }
+            return false;
+          });
+
+          if (!has_attacking_spaces) {
+            this.moves.passive.push(move);
+          }
         }
       }
     }
