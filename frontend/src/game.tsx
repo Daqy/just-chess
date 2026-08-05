@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Board from "./components/board";
 import {
   Piece,
@@ -10,6 +10,7 @@ import {
   Queen,
   get_cords_from_grid_position,
   get_grid_position_from_cords,
+  type Teams,
 } from "./components/game-pieces";
 import CONSTANTS from "./constants";
 import "./game.css";
@@ -21,11 +22,21 @@ import MovedSqare from "./components/squares/moved-square";
 import InCheckSquare from "./components/squares/in-check-square";
 import MoveAudio from "./assets/Move.mp3";
 import CaptureAudio from "./assets/Capture.mp3";
+import { useSocket } from "./composable/useSocket";
+import Cookies from "universal-cookie";
+import { SnowflakeId } from "@akashrajpurohit/snowflake-id";
 
 const move_audio = new Audio(MoveAudio);
 const capture_audio = new Audio(CaptureAudio);
+const snowflake = SnowflakeId();
 
 export default function Game() {
+  const cookies = new Cookies(null, { path: "/" });
+
+  if (cookies.get("user_id") === undefined) {
+    cookies.set("user_id", snowflake.generate());
+  }
+
   const [pieces, setPieces] = useState<Array<Piece>>([
     ...Array(CONSTANTS.number_of_tile_per_row)
       .fill(null)
@@ -51,15 +62,68 @@ export default function Game() {
     new Queen("d8", "black"),
     new King("e8", "black"),
     new Bishop("f8", "black"),
+    new Pawn("d7", "black"),
     new Knight("g8", "black"),
     new Rook("h8", "black"),
   ]);
   const [currentPiece, setCurrentPiece] = useState<Piece>();
   const [pawnToPromote, setPawnToPromote] = useState<Pawn>();
   const [lastMovedPiece, setLastMovedPiece] = useState<Piece>();
-  const [turn, setTurn] = useState<"white" | "black">("white");
+  const [turn, setTurn] = useState<Teams>("white");
+  const team = useRef<Teams | null>(null);
 
   const kings = pieces.filter((piece) => piece instanceof King);
+  const socket = useSocket("/ws", "room-1");
+
+  socket.on("user-joined", ({ data }) => {
+    if (
+      data.id === cookies.get("user_id") &&
+      data.role.Player !== "spectator"
+    ) {
+      team.current = data.role.Player;
+    }
+  });
+
+  socket.on("move", ({ data }) => {
+    const piece = pieces.find(
+      (piece) =>
+        piece.name === data.piece &&
+        piece.team === data.team &&
+        piece.position === data.from,
+    );
+
+    if (!piece) return;
+
+    if (piece.moves.passive.includes(data.to)) {
+      move_audio.play();
+    } else if (piece.moves.kill.includes(data.to)) {
+      // kill_move(data.to);
+
+      setPieces((pieces) => {
+        return pieces.filter((l_piece) => {
+          if (l_piece.position !== data.to) {
+            return true;
+          }
+
+          return l_piece == piece;
+        });
+      });
+
+      capture_audio.play();
+    }
+    piece.move(data.to);
+
+    if (check_promotion(piece)) {
+      setPawnToPromote(piece as Pawn);
+    }
+
+    setLastMovedPiece(piece);
+
+    generate_moves_for_pieces(pieces);
+    setCurrentPiece(undefined);
+
+    setTurn((turn) => (turn === "white" ? "black" : "white"));
+  });
 
   const kingsInCheck = useMemo(() => {
     return kings.filter((king) =>
@@ -75,22 +139,18 @@ export default function Game() {
   function movePiece(move: string, audio = move_audio) {
     pieces.forEach((piece) => {
       if (piece === currentPiece) {
+        socket.emit("move", {
+          piece: piece.name,
+          team: piece.team,
+          from: currentPiece?.position,
+          to: move,
+        });
+
         piece.move(move);
         setLastMovedPiece(piece);
 
-        if (
-          piece instanceof Pawn &&
-          piece.position ===
-            get_grid_position_from_cords(
-              piece.direction === "n"
-                ? {
-                    x: get_cords_from_grid_position(piece.position).x,
-                    y: CONSTANTS.number_of_tile_per_row,
-                  }
-                : { x: get_cords_from_grid_position(piece.position).x, y: 1 },
-            )
-        ) {
-          setPawnToPromote(piece);
+        if (check_promotion(piece)) {
+          setPawnToPromote(piece as Pawn);
         }
       }
     });
@@ -99,6 +159,21 @@ export default function Game() {
     setCurrentPiece(undefined);
 
     setTurn((turn) => (turn === "white" ? "black" : "white"));
+  }
+
+  function check_promotion(piece: Piece) {
+    return (
+      piece instanceof Pawn &&
+      piece.position ===
+        get_grid_position_from_cords(
+          piece.direction === "n"
+            ? {
+                x: get_cords_from_grid_position(piece.position).x,
+                y: CONSTANTS.number_of_tile_per_row,
+              }
+            : { x: get_cords_from_grid_position(piece.position).x, y: 1 },
+        )
+    );
   }
 
   function promote(pawn_promotion_choice: Piece) {
@@ -167,12 +242,14 @@ export default function Game() {
   }
 
   function select_piece(piece: Piece) {
-    if (piece.team !== turn) {
+    if (turn !== team.current || piece.team !== turn) {
       return;
     }
     if (currentPiece && currentPiece === piece) {
       return setCurrentPiece(undefined);
     }
+
+    console.log(piece);
     setCurrentPiece(piece);
   }
 
@@ -226,6 +303,11 @@ export default function Game() {
 
   useEffect(() => {
     generate_moves_for_pieces(pieces);
+    socket.connect();
+
+    return () => {
+      socket.$socket.current?.close();
+    };
   }, []);
 
   useEffect(() => {
@@ -235,6 +317,12 @@ export default function Game() {
 
   return (
     <div className="game m-auto bg-base w-4/5 max-h-9/12 max-w-[75vh] aspect-square rounded-md overflow-hidden relative">
+      <button
+        className="fixed bg-white text-black px-4 py-2 top-0 right-0"
+        onClick={() => socket.emit("test")}
+      >
+        test emit
+      </button>
       <Board />
 
       {kingsInCheck?.map((king) => (
