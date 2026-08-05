@@ -6,6 +6,7 @@ use std::{
 };
 
 use axum::{Router, routing};
+use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
 use tracing::Level;
@@ -16,12 +17,29 @@ struct AppState {
   rooms: Mutex<HashMap<String, RoomState>>,
 }
 
-#[derive(Debug)]
+#[derive(Eq, Hash, PartialEq, Clone, Debug, Serialize, Deserialize)]
+enum UserRole {
+  Player(String), // String represents the team color, e.g., "white" or "black"
+  Spectator,
+}
+
+#[derive(Eq, Hash, PartialEq, Clone, Debug, Serialize, Deserialize)]
+struct User {
+  id: i64,
+  role: UserRole,
+}
+
 struct RoomState {
   /// Previously stored in AppState
-  user_set: HashSet<i64>,
+  user_set: HashSet<User>,
   /// Previously created in main.
   tx: broadcast::Sender<String>,
+}
+
+impl RoomState {
+  fn contains_user(&self, user_id: i64) -> bool {
+    self.user_set.iter().any(|user| user.id == user_id)
+  }
 }
 
 impl RoomState {

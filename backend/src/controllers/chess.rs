@@ -13,7 +13,7 @@ use futures::{SinkExt, stream::StreamExt};
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 
-use crate::{AppState, RoomState};
+use crate::{AppState, RoomState, User, UserRole};
 
 pub async fn handler(
   ws: WebSocketUpgrade,
@@ -38,12 +38,19 @@ enum GameState {
 }
 
 #[derive(Serialize, Deserialize, Debug)]
+struct Move {
+  from: String,
+  to: String,
+  team: String,
+  piece: String,
+  clock: Option<GameClock>,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
 #[serde(tag = "type")]
 enum SocketRxMessage {
-  #[serde(rename = "join-game")]
-  JoinGame,
   #[serde(rename = "move")]
-  Move { from: String, to: String },
+  Move { data: Move },
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -56,20 +63,20 @@ struct GameClock {
 #[serde(tag = "type")]
 enum SocketResMessage {
   #[serde(rename = "user-joined")]
-  UserJoined,
+  UserJoined { data: User },
   #[serde(rename = "move")]
-  Move {
-    from: String,
-    to: String,
-    clock: GameClock,
-  },
+  Move { data: Move },
 }
 
-async fn handle_socket(socket: WebSocket, state: Arc<AppState>, user: i64) {
+async fn handle_socket(socket: WebSocket, state: Arc<AppState>, userid: i64) {
   let (mut sender, mut receiver) = socket.split();
 
   let mut tx = None::<broadcast::Sender<String>>;
   let mut roomid = String::new();
+  let mut user = User {
+    id: userid,
+    role: UserRole::Spectator,
+  };
 
   while let Some(Ok(msg)) = receiver.next().await {
     if let Message::Text(msg) = msg {
@@ -102,8 +109,21 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, user: i64) {
 
         tx = Some(room.tx.clone());
 
-        if !room.user_set.contains(&user) {
-          room.user_set.insert(user);
+        user = User {
+          id: userid,
+          role: if room.user_set.len() < 2 {
+            UserRole::Player(if room.user_set.len() == 0 {
+              "white".to_string()
+            } else {
+              "black".to_string()
+            })
+          } else {
+            UserRole::Spectator
+          },
+        };
+
+        if !room.contains_user(userid) {
+          room.user_set.insert(user.clone());
         }
       }
 
@@ -124,8 +144,9 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, user: i64) {
   let mut rx: broadcast::Receiver<String> = tx.subscribe();
 
   // Send joined message to all subscribers.
-  let msg = format!("{} joined {}.", user, roomid);
-  tracing::debug!("{}", msg);
+  let msg = serde_json::to_string(&SocketResMessage::UserJoined { data: user.clone() }).unwrap();
+  println!("{:?}", msg);
+  tracing::debug!("{:?}", msg);
   let _ = tx.send(msg);
 
   let send_roomid = roomid.clone();
@@ -142,7 +163,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, user: i64) {
   let mut recv_task = {
     // Clone things we want to pass to the receiving task.
     let tx: broadcast::Sender<String> = tx.clone();
-    // let name = user.username.clone();
+    let user = user.clone();
     let roomid = roomid.clone();
     // let recv_pool = state.pool.clone();
 
@@ -160,9 +181,9 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, user: i64) {
         };
 
         match packets {
-          SocketRxMessage::JoinGame => {
-            let msg = format!("{} joined {}.", user, roomid);
-            tracing::debug!("{}", msg);
+          SocketRxMessage::Move { data } => {
+            println!("Move data: {:?}", data);
+            let msg = serde_json::to_string(&SocketResMessage::Move { data }).unwrap();
             let _ = tx.send(msg);
           }
           _ => {
@@ -178,7 +199,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, user: i64) {
   _ = (&mut recv_task) => send_task.abort(),
   };
 
-  let msg = format!("{} left {}.", user, roomid);
+  let msg = format!("{} left {}.", userid, roomid);
   tracing::debug!("{}", msg);
   let _ = tx.send(msg);
   let mut rooms = state.rooms.lock().unwrap();
