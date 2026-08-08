@@ -1,19 +1,28 @@
 mod controllers;
+mod error;
+mod models;
 
 use std::{
   collections::{HashMap, HashSet},
+  env,
   sync::{Arc, Mutex},
 };
 
-use axum::{Router, routing};
+use axum::{Router, middleware, routing};
+use diesel_async::{
+  AsyncPgConnection,
+  pooled_connection::{AsyncDieselConnectionManager, deadpool::Pool},
+};
+use dotenvy::dotenv;
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
 use tracing::Level;
 
-use crate::controllers::chess;
+use crate::controllers::{chess, user};
 
 struct AppState {
+  pool: Pool<AsyncPgConnection>,
   rooms: Mutex<HashMap<String, RoomState>>,
 }
 
@@ -54,17 +63,32 @@ impl RoomState {
 }
 
 #[tokio::main]
-async fn main() {
+async fn main() -> Result<(), anyhow::Error> {
   let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
 
+  let pool = establish_connection().await?;
+
   let state = Arc::new(AppState {
+    pool,
     rooms: Mutex::new(HashMap::new()),
   });
 
+  let auth_routes = Router::new().layer(middleware::from_fn_with_state(
+    Arc::clone(&state),
+    user::verify,
+  ));
+
   let app = Router::new()
-    .route("/hello-world", routing::get(|| async { "Hello, World!" }))
-    .route("/ws", routing::any(chess::handler))
-    .with_state(state)
+    .nest(
+      "/api",
+      Router::new()
+        .route("/hello-world", routing::get(|| async { "Hello, World!" }))
+        .route("/register", routing::post(user::create))
+        .route("/login", routing::post(user::login))
+        .route("/room", routing::any(chess::handler))
+        .merge(auth_routes)
+        .with_state(state),
+    )
     .layer(
       TraceLayer::new_for_http()
         .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
@@ -80,4 +104,14 @@ async fn main() {
     .init();
 
   axum::serve(listener, app).await.unwrap();
+
+  Ok(())
+}
+
+async fn establish_connection() -> Result<Pool<AsyncPgConnection>, anyhow::Error> {
+  dotenv().ok();
+  let database_url = env::var("DATABASE_URL").expect("DATABASE_URL must be set");
+
+  let config = AsyncDieselConnectionManager::<AsyncPgConnection>::new(&database_url);
+  Ok(Pool::builder(config).build()?)
 }

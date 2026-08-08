@@ -31,12 +31,6 @@ pub async fn handler(
   Ok(ws.on_upgrade(move |socket| handle_socket(socket, state, user_id.clone())))
 }
 
-enum GameState {
-  WaitingForPlayers,
-  InProgress,
-  Finished,
-}
-
 #[derive(Serialize, Deserialize, Debug)]
 struct Move {
   from: String,
@@ -163,7 +157,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, userid: i64) {
   let mut recv_task = {
     // Clone things we want to pass to the receiving task.
     let tx: broadcast::Sender<String> = tx.clone();
-    let user = user.clone();
+    let _user = user.clone();
     let roomid = roomid.clone();
     // let recv_pool = state.pool.clone();
 
@@ -185,9 +179,6 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, userid: i64) {
             println!("Move data: {:?}", data);
             let msg = serde_json::to_string(&SocketResMessage::Move { data }).unwrap();
             let _ = tx.send(msg);
-          }
-          _ => {
-            println!("Unknown message type");
           }
         }
       }
