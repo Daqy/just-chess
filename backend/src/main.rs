@@ -73,10 +73,12 @@ async fn main() -> Result<(), anyhow::Error> {
     rooms: Mutex::new(HashMap::new()),
   });
 
-  let auth_routes = Router::new().layer(middleware::from_fn_with_state(
-    Arc::clone(&state),
-    user::verify,
-  ));
+  let auth_routes = Router::new()
+    .route("/auth", routing::get(|| async {}))
+    .layer(middleware::from_fn_with_state(
+      Arc::clone(&state),
+      user::verify,
+    ));
 
   let app = Router::new()
     .nest(
