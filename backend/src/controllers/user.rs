@@ -5,7 +5,7 @@ use argon2::{
   password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng},
 };
 use axum::{
-  Json,
+  Extension, Json,
   extract::{Request, State},
   http::StatusCode,
   middleware::Next,
@@ -49,9 +49,9 @@ fn generate_cookie(cookies: CookieJar, user: User) -> CookieJar {
   .unwrap();
 
   let cookie = Cookie::build(("token", token))
-    .path("/api")
+    .path("/")
     .secure(true)
-    .http_only(true)
+    // .http_only(true)
     .same_site(SameSite::Strict)
     .max_age(time::Duration::seconds(TOKEN_EXPIRY_DURATION.num_seconds()))
     .build();
@@ -161,4 +161,22 @@ pub async fn verify(
 
   request.extensions_mut().insert(user);
   Ok(next.run(request).await)
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct ResponseUser {
+  username: String,
+  rating: i64,
+}
+
+pub async fn get(
+  Extension(user): Extension<User>,
+) -> Result<(StatusCode, Json<ResponseUser>), AppError> {
+  Ok((
+    StatusCode::OK,
+    Json(ResponseUser {
+      username: user.username,
+      rating: user.rating,
+    }),
+  ))
 }
