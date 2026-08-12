@@ -7,7 +7,7 @@ export const useSocket = (URL: string, room: String) => {
   const connected = useRef(false);
 
   const connect = () => {
-    socket.current = new WebSocket(location.origin + URL);
+    socket.current = new WebSocket(location.origin + "/api" + URL);
 
     socket.current.onopen = ({ target: io }: any) => {
       io.send(

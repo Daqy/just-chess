@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import Board from "./components/board";
+import Board from "@components/board";
 import {
   Piece,
   Pawn,
@@ -11,26 +11,27 @@ import {
   get_cords_from_grid_position,
   get_grid_position_from_cords,
   type Teams,
-} from "./components/game-pieces";
-import CONSTANTS from "./constants";
-import "./game.css";
-import Promote from "./components/promote-modal";
-import MoveSquare from "./components/squares/move-square";
-import PieceSquare from "./components/squares/piece-square";
-import KillSquare from "./components/squares/kill-square";
-import MovedSqare from "./components/squares/moved-square";
-import InCheckSquare from "./components/squares/in-check-square";
-import MoveAudio from "./assets/Move.mp3";
-import CaptureAudio from "./assets/Capture.mp3";
-import { useSocket } from "./composable/useSocket";
+} from "@components/game-pieces";
+import CONSTANTS from "@/constants";
+import "@assets/css/game.css";
+import Promote from "@components/promote-modal";
+import MoveSquare from "@components/squares/move-square";
+import PieceSquare from "@components/squares/piece-square";
+import KillSquare from "@components/squares/kill-square";
+import MovedSqare from "@components/squares/moved-square";
+import InCheckSquare from "@components/squares/in-check-square";
+import MoveAudio from "@assets/Move.mp3";
+import CaptureAudio from "@assets/Capture.mp3";
+import { useSocket } from "../composable/useSocket";
 import Cookies from "universal-cookie";
 import { SnowflakeId } from "@akashrajpurohit/snowflake-id";
-
+import { useParams } from "react-router-dom";
 const move_audio = new Audio(MoveAudio);
 const capture_audio = new Audio(CaptureAudio);
 const snowflake = SnowflakeId();
 
 export default function Game() {
+  const { id } = useParams();
   const cookies = new Cookies(null, { path: "/" });
 
   if (cookies.get("user_id") === undefined) {
@@ -73,7 +74,7 @@ export default function Game() {
   const team = useRef<Teams | null>(null);
 
   const kings = pieces.filter((piece) => piece instanceof King);
-  const socket = useSocket("/ws", "room-1");
+  const socket = useSocket("/room", id ?? "room-1");
 
   socket.on("user-joined", ({ data }) => {
     if (

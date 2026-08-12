@@ -55,7 +55,7 @@ export class Piece {
   }
 
   get_image() {
-    return `./src/assets/Piece=${capitalise_first_letter(this.name)}, Side=${capitalise_first_letter(this.team)}.svg`;
+    return `../src/assets/Piece=${capitalise_first_letter(this.name)}, Side=${capitalise_first_letter(this.team)}.svg`;
   }
 
   get_translate_values() {
