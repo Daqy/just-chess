@@ -1,3 +1,4 @@
+mod constants;
 mod controllers;
 mod error;
 mod models;
@@ -27,8 +28,15 @@ struct AppState {
 }
 
 #[derive(Eq, Hash, PartialEq, Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Team {
+  White,
+  Black,
+}
+
+#[derive(Eq, Hash, PartialEq, Clone, Debug, Serialize, Deserialize)]
 enum UserRole {
-  Player(String), // String represents the team color, e.g., "white" or "black"
+  Player(Team), // String represents the team color, e.g., "white" or "black"
   Spectator,
 }
 
@@ -75,6 +83,7 @@ async fn main() -> Result<(), anyhow::Error> {
 
   let auth_routes = Router::new()
     .route("/get-user", routing::get(user::get))
+    .route("/create-game", routing::post(chess::create))
     .layer(middleware::from_fn_with_state(
       Arc::clone(&state),
       user::verify,

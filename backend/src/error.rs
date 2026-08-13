@@ -25,6 +25,9 @@ pub enum AppError {
   #[error("Token is not valid or missing")]
   InvalidJWToken(#[from] jsonwebtoken::errors::Error),
 
+  #[error("User is already in a game")]
+  GameInProgress,
+
   #[error("Error occured with database")]
   Database(#[from] diesel::result::Error),
 }

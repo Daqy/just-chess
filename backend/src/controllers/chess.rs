@@ -1,19 +1,30 @@
 use std::sync::Arc;
 
 use axum::{
+  Extension, Json,
   extract::{
     State, WebSocketUpgrade,
     ws::{Message, WebSocket},
   },
+  http::StatusCode,
   response::Response,
 };
 use axum_extra::extract::CookieJar;
 use chrono::NaiveTime;
 use futures::{SinkExt, stream::StreamExt};
 use serde::{Deserialize, Serialize};
+use snowflaked::Generator;
 use tokio::sync::broadcast;
 
-use crate::{AppState, RoomState, User, UserRole};
+use crate::{
+  AppState, RoomState, Team, User, UserRole,
+  constants::CONSTANTS,
+  error::AppError,
+  models::{
+    chess::{self, Chess},
+    user,
+  },
+};
 
 pub async fn handler(
   ws: WebSocketUpgrade,
@@ -55,7 +66,7 @@ struct GameClock {
 
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(tag = "type")]
-enum SocketResMessage {
+pub enum SocketResMessage {
   #[serde(rename = "user-joined")]
   UserJoined { data: User },
   #[serde(rename = "move")]
@@ -107,9 +118,9 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, userid: i64) {
           id: userid,
           role: if room.user_set.len() < 2 {
             UserRole::Player(if room.user_set.len() == 0 {
-              "white".to_string()
+              Team::White
             } else {
-              "black".to_string()
+              Team::Black
             })
           } else {
             UserRole::Spectator
@@ -196,4 +207,48 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, userid: i64) {
   let mut rooms = state.rooms.lock().unwrap();
 
   rooms.get_mut(&roomid).unwrap().user_set.remove(&user);
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct CreateGame {
+  team: Team,
+  length: i64,
+  increments: i64,
+}
+
+#[axum::debug_handler]
+pub async fn create(
+  State(state): State<Arc<AppState>>,
+  Extension(user): Extension<user::User>,
+  Json(input): Json<CreateGame>,
+) -> Result<(StatusCode, Json<Chess>), AppError> {
+  let latest_game = chess::get_game_by_user_id(&state.pool, user.id).await?;
+  if latest_game.is_some() && latest_game.unwrap().state != CONSTANTS.finished {
+    return Err(AppError::GameInProgress);
+  };
+
+  let mut generator = Generator::new(0);
+
+  let game = chess::create(
+    &state.pool,
+    &chess::NewGame {
+      id: generator.generate(),
+      belongs_to: user.id,
+      state: CONSTANTS.awaiting.to_string(),
+      result: None,
+      length_of_game: input.length,
+      increments: input.increments,
+      black_team: match input.team {
+        Team::Black => Some(user.id),
+        _ => None,
+      },
+      white_team: match input.team {
+        Team::White => Some(user.id),
+        _ => None,
+      },
+    },
+  )
+  .await?;
+
+  Ok((StatusCode::OK, Json(game)))
 }
