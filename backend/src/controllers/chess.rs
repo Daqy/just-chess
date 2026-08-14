@@ -11,7 +11,7 @@ use axum::{
 };
 use axum_extra::extract::CookieJar;
 use chrono::NaiveTime;
-use futures::{SinkExt, stream::StreamExt};
+use futures::{SinkExt, future::join_all, stream::StreamExt};
 use serde::{Deserialize, Serialize};
 use snowflaked::Generator;
 use tokio::sync::broadcast;
@@ -69,8 +69,12 @@ struct GameClock {
 pub enum SocketResMessage {
   #[serde(rename = "user-joined")]
   UserJoined { data: User },
+
   #[serde(rename = "move")]
   Move { data: Move },
+
+  #[serde(rename = "games")]
+  Games { data: Vec<Chess<String>> },
 }
 
 async fn handle_socket(socket: WebSocket, state: Arc<AppState>, userid: i64) {
@@ -189,6 +193,207 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, userid: i64) {
           SocketRxMessage::Move { data } => {
             println!("Move data: {:?}", data);
             let msg = serde_json::to_string(&SocketResMessage::Move { data }).unwrap();
+            let _ = tx.send(msg);
+          }
+        }
+      }
+    })
+  };
+
+  tokio::select! {
+  _ = (&mut send_task) => recv_task.abort(),
+  _ = (&mut recv_task) => send_task.abort(),
+  };
+
+  let msg = format!("{} left {}.", userid, roomid);
+  tracing::debug!("{}", msg);
+  let _ = tx.send(msg);
+  let mut rooms = state.rooms.lock().unwrap();
+
+  rooms.get_mut(&roomid).unwrap().user_set.remove(&user);
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+#[serde(tag = "type")]
+pub enum SocketResMessageGames {
+  #[serde(rename = "get-games")]
+  Games,
+}
+
+pub async fn games(
+  ws: WebSocketUpgrade,
+  State(state): State<Arc<AppState>>,
+  cookies: CookieJar,
+) -> Result<Response, String> {
+  let user_id = cookies
+    .get("user_id")
+    .ok_or("User cookie not found".to_string())
+    .map_err(|_| "User cookie not found".to_string())?
+    .value()
+    .parse::<i64>()
+    .map_err(|_| "Invalid user_id cookie".to_string())?;
+
+  Ok(ws.on_upgrade(move |socket| handle_games_socket(socket, state, user_id.clone())))
+}
+
+async fn handle_games_socket(socket: WebSocket, state: Arc<AppState>, userid: i64) {
+  let (mut sender, mut receiver) = socket.split();
+
+  let mut tx = None::<broadcast::Sender<String>>;
+  let mut roomid = String::new();
+  let user = User {
+    id: userid,
+    role: UserRole::Spectator,
+  };
+
+  while let Some(Ok(msg)) = receiver.next().await {
+    if let Message::Text(msg) = msg {
+      println!("msg, {:?}", msg);
+
+      #[derive(Deserialize)]
+      struct Connect {
+        roomid: String,
+      }
+
+      let connect: Connect = match serde_json::from_str(&msg) {
+        Ok(connect) => connect,
+        Err(error) => {
+          tracing::error!(%error);
+          let _ = sender
+            .send(Message::Text(String::from(
+              "Failed to parse connect message",
+            )))
+            .await;
+          break;
+        }
+      };
+      // when user joins room, just add another entry to the state, just like below and then send a emit on the client, see if message is only recieved in that socket.
+
+      {
+        let mut rooms = state.rooms.lock().unwrap();
+
+        roomid = connect.roomid.clone();
+        let room = rooms.entry(connect.roomid).or_insert_with(RoomState::new);
+
+        tx = Some(room.tx.clone());
+
+        if !room.contains_user(userid) {
+          room.user_set.insert(user.clone());
+        }
+      }
+
+      if tx.is_some() {
+        break;
+      } else {
+        let _ = sender
+          .send(Message::Text(String::from("Username already in room.")))
+          .await;
+
+        return;
+      }
+    }
+  }
+
+  let tx = tx.unwrap();
+
+  let mut rx: broadcast::Receiver<String> = tx.subscribe();
+
+  // Send joined message to all subscribers.
+  let msg = serde_json::to_string(&SocketResMessage::UserJoined { data: user.clone() }).unwrap();
+  println!("{:?}", msg);
+  tracing::debug!("{:?}", msg);
+  let _ = tx.send(msg);
+
+  let send_roomid = roomid.clone();
+  let mut send_task = tokio::spawn(async move {
+    while let Ok(msg) = rx.recv().await {
+      println!("[{}:send]: {:?}", send_roomid, msg);
+      // In any websocket error, break loop.
+      if sender.send(Message::Text(msg)).await.is_err() {
+        break;
+      }
+    }
+  });
+
+  let mut recv_task = {
+    // Clone things we want to pass to the receiving task.
+    let tx: broadcast::Sender<String> = tx.clone();
+    let _user = user.clone();
+    let roomid = roomid.clone();
+    let recv_pool = state.pool.clone();
+
+    // This task will receive messages from client and send them to broadcast subscribers.
+    tokio::spawn(async move {
+      while let Some(Ok(Message::Text(text))) = receiver.next().await {
+        println!("[{}:recv]: {:?}", roomid, text);
+
+        let packets: SocketResMessageGames = match serde_json::from_str(&text) {
+          Ok(msg) => msg,
+          Err(er) => {
+            println!("{:?}", er);
+            break;
+          }
+        };
+
+        match packets {
+          SocketResMessageGames::Games => {
+            // println!("Move data: {:?}", data);
+            let games =
+              match chess::get_games_by_state(&recv_pool, CONSTANTS.awaiting.to_string()).await {
+                Ok(games) => games,
+                Err(_) => continue,
+              };
+
+            let msg = serde_json::to_string(&SocketResMessage::Games {
+              data: match games {
+                Some(games) => {
+                  join_all(games.into_iter().map(async |game| {
+                    let belongs_to = match user::get_user_by_id(&recv_pool, game.belongs_to).await {
+                      Ok(user) => user.unwrap(),
+                      Err(_) => panic!("User should exist"),
+                    };
+
+                    let mut white_team: Option<String> = None;
+                    let mut black_team: Option<String> = None;
+
+                    if game.white_team.is_some() && game.white_team.unwrap() == belongs_to.id {
+                      white_team = Some(belongs_to.username.clone());
+                      black_team = if game.black_team.is_some() {
+                        match user::get_user_by_id(&recv_pool, game.black_team.unwrap()).await {
+                          Ok(user) => match user {
+                            Some(user) => Some(user.username),
+                            None => None,
+                          },
+                          Err(_) => panic!("User should exist"),
+                        }
+                      } else {
+                        None
+                      }
+                    } else if game.black_team.is_some() && game.black_team.unwrap() == belongs_to.id
+                    {
+                      black_team = Some(belongs_to.username.clone());
+                      white_team = if game.white_team.is_some() {
+                        match user::get_user_by_id(&recv_pool, game.white_team.unwrap()).await {
+                          Ok(user) => match user {
+                            Some(user) => Some(user.username),
+                            None => None,
+                          },
+                          Err(_) => panic!("User should exist"),
+                        }
+                      } else {
+                        None
+                      }
+                    }
+
+                    game.into_string(belongs_to.username, white_team, black_team)
+                  }))
+                  .await
+                }
+                // .collect(),
+                None => vec![],
+              },
+            })
+            .unwrap();
             let _ = tx.send(msg);
           }
         }

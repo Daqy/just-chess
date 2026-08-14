@@ -97,6 +97,7 @@ async fn main() -> Result<(), anyhow::Error> {
         .route("/register", routing::post(user::create))
         .route("/login", routing::post(user::login))
         .route("/room", routing::any(chess::handler))
+        .route("/games", routing::any(chess::games))
         .merge(auth_routes)
         .with_state(state),
     )

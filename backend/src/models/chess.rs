@@ -3,23 +3,46 @@ use diesel::{
   prelude::Insertable,
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl, pooled_connection::deadpool::Pool};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-use crate::models::schema::games;
+use crate::models::{
+  schema::games::{self, belongs_to, black_team, white_team},
+  user,
+};
 
-#[derive(Debug, Queryable, Selectable, Clone, Serialize)]
+#[derive(Debug, Queryable, Selectable, Clone, Serialize, Deserialize)]
 #[diesel(table_name = crate::models::schema::games)]
 #[diesel(check_for_backend(diesel::pg::Pg))]
 #[allow(dead_code)]
-pub struct Chess {
+pub struct Chess<T = i64> {
   pub id: i64,
-  pub belongs_to: i64,
+  pub belongs_to: T,
   pub state: String,
   pub result: Option<String>,
-  pub white_team: Option<i64>,
-  pub black_team: Option<i64>,
+  pub white_team: Option<T>,
+  pub black_team: Option<T>,
   pub length_of_game: i64,
   pub increments: i64,
+}
+
+impl Chess<i64> {
+  pub fn into_string(
+    self,
+    new_belongs_to: String,
+    new_white_team: Option<String>,
+    new_black_team: Option<String>,
+  ) -> Chess<String> {
+    Chess::<String> {
+      id: self.id,
+      belongs_to: new_belongs_to,
+      state: self.state,
+      result: self.result,
+      white_team: new_white_team,
+      black_team: new_black_team,
+      length_of_game: self.length_of_game,
+      increments: self.increments,
+    }
+  }
 }
 
 pub async fn get_game_by_owner_id(
