@@ -34,7 +34,7 @@ export default function Promote({
       {promotionOption.map((option, index) => (
         <BaseSquare
           key={`option-${option.name}-${option.position}`}
-          custom_class={`option-${option.name} bg-gray-500 shadow-xl rounded-[50%] bg-center bg-no-repeat bg-size-[75%_75%] hover:rounded-none hover:cursor-pointer hover:bg-hover-promtion transition-all duration-150 ease-in`}
+          custom_class={`option-${option.name} bg-gray-500 shadow-xl rounded-[50%] bg-center bg-no-repeat bg-size-[75%_75%] hover:rounded-none hover:cursor-pointer hover:bg-hover-promotion transition-all duration-150 ease-in`}
           onClick={() => on_promotion(option)}
           custom_style={{
             transform: `translate(${get_translate_values_by_position({ x, y: y + (piece.direction === "n" ? index * -1 : index) })})`,

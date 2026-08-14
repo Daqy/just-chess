@@ -20,12 +20,12 @@ export default function Login() {
         username,
         password,
       })
-      .then(async () => {
-        await dispatch(addSuccess("Successfully login!"));
-        navigate(getPath("game"));
+      .then(() => {
+        dispatch(addSuccess("Successfully login!"));
+        navigate(getPath("games"));
       })
-      .catch(async (err) => {
-        await dispatch(addError(err.response.data.message));
+      .catch((err) => {
+        dispatch(addError(err.response.data.message));
       });
   };
 

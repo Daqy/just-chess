@@ -7,8 +7,10 @@
   --color-theme: #00ff65;
   --color-check: #d8113a;
   --color-header: #283345;
-  /* --color-hover-promtion: #ff9b2a; */
-  --color-hover-promtion: #ff707e;
+  /* --color-hover-promotion: #ff9b2a; */
+  --color-hover-promotion: #ff707e;
+  --color-team-black: #34364d;
+  --color-team-white: #f4f7fa;
 }
 
 body {

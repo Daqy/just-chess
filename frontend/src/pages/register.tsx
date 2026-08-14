@@ -38,12 +38,12 @@ export default function Register() {
         email,
         password,
       })
-      .then(async () => {
-        await dispatch(addSuccess("Successfully registered!"));
-        navigate(getPath("game"));
+      .then(() => {
+        dispatch(addSuccess("Successfully registered!"));
+        navigate(getPath("games"));
       })
-      .catch(async (err) => {
-        await dispatch(addError(err.response.data.message));
+      .catch((err) => {
+        dispatch(addError(err.response.data.message));
       });
   };
 
