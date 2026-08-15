@@ -3,6 +3,11 @@ import { getPath } from "@/router/routes";
 import { useEffect, useState } from "react";
 import Add from "@assets/add.svg?react";
 import CreateGame from "@/components/create-game";
+import { useNavigate } from "react-router-dom";
+import axios from "axios";
+import { useDispatch, useSelector } from "react-redux";
+import { addError } from "@/stores/alert";
+import { useIsAuth } from "@/stores/user";
 
 type ChessGame = {
   id: number;
@@ -17,6 +22,11 @@ type ChessGame = {
 export default function Games() {
   const [lobbies, setLobbies] = useState<ChessGame[]>([]);
   const [openModal, setModalState] = useState(false);
+
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
+
+  const isAuth = useSelector(useIsAuth);
 
   const socket = useSocket("/games", "room-games");
 
@@ -40,19 +50,48 @@ export default function Games() {
     };
   }, []);
 
+  const joinGame = (event, id: number) => {
+    // prevent href from navigating
+    // done so user can see the link they would be navigating to.
+    event.preventDefault();
+
+    if (isAuth) {
+      // allow to join game
+      return axios
+        .post("/api/join-game", {
+          id,
+        })
+        .then((response) => {
+          navigate(getPath("game", String(response.data.id)));
+        })
+        .catch((err) => {
+          dispatch(addError(err.response.data.message));
+        });
+    } else {
+      // allow user to spectate
+      navigate(getPath("game", String(id)));
+    }
+  };
+
   return (
     <div className="flex flex-col gap-8 w-1/2">
       <div className="bg-dark-tile text-white overflow-hidden rounded-2xl w-full">
         <div className="w-full p-4 bg-header flex justify-between">
           <h1>Lobbies</h1>
-          <button
-            onClick={() => setModalState((state) => !state)}
-            className="hover:bg-light-tile hover:cursor-pointer aspect-square p-1 w-6 flex items-center justify-center rounded-md"
-          >
-            <Add className="fill-white text-white stroke-white" />
-          </button>
-          {openModal ? (
-            <CreateGame close={() => setModalState(false)} />
+          {isAuth ? (
+            <>
+              <button
+                onClick={() => setModalState((state) => !state)}
+                className="hover:bg-light-tile hover:cursor-pointer aspect-square p-1 w-6 flex items-center justify-center rounded-md"
+              >
+                <Add className="fill-white text-white stroke-white" />
+              </button>
+              {openModal ? (
+                <CreateGame close={() => setModalState(false)} />
+              ) : (
+                <></>
+              )}
+            </>
           ) : (
             <></>
           )}
@@ -85,8 +124,9 @@ export default function Games() {
                     }}
                   ></div>
                   <a
+                    onClick={(event) => joinGame(event, lobby.id)}
                     href={getPath("game", String(lobby.id))}
-                    className="absolute inset-0"
+                    className="absolute inset-0 hover:cursor-pointer"
                   />
                 </div>
               );

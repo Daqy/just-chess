@@ -17,6 +17,8 @@ export default function Router({
   const dispatch = useDispatch();
   const cookies = new Cookies(null, { path: "/" });
   useEffect(() => {
+    const id = `${snowflake.generate()}`;
+
     if (cookies.get("token") !== undefined) {
       axios
         .get("/api/get-user")
@@ -28,6 +30,8 @@ export default function Router({
           dispatch(updateUsername(`guest-${snowflake.generate()}`));
           dispatch(updateAuth(false));
         });
+    } else {
+      cookies.set("user_id", id);
     }
   }, []);
 

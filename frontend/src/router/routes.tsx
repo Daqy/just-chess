@@ -33,7 +33,7 @@ export const routes = [
   {
     path: "",
     name: "catch",
-    component: <Navigate to="/game" />,
+    component: <Navigate to="/games" />,
   },
   // { path: "/crash", name: "crash", component: <Crash /> },
 ];
