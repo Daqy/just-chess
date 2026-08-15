@@ -28,6 +28,15 @@ pub enum AppError {
   #[error("User is already in a game")]
   GameInProgress,
 
+  #[error("Guest cookie not found")]
+  GuestCookieNotFound,
+
+  #[error("Guest cookie does not follow correct pattern")]
+  GuestCookieInvalid,
+
+  #[error("Unable to find game")]
+  InvalidGameId,
+
   #[error("Error occured with database")]
   Database(#[from] diesel::result::Error),
 }

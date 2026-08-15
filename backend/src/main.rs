@@ -84,6 +84,7 @@ async fn main() -> Result<(), anyhow::Error> {
   let auth_routes = Router::new()
     .route("/get-user", routing::get(user::get))
     .route("/create-game", routing::post(chess::create))
+    .route("/join-game", routing::post(chess::join))
     .layer(middleware::from_fn_with_state(
       Arc::clone(&state),
       user::verify,

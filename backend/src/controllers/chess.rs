@@ -12,6 +12,7 @@ use axum::{
 use axum_extra::extract::CookieJar;
 use chrono::NaiveTime;
 use futures::{SinkExt, future::join_all, stream::StreamExt};
+use jsonwebtoken::decode_header;
 use serde::{Deserialize, Serialize};
 use snowflaked::Generator;
 use tokio::sync::broadcast;
@@ -224,14 +225,27 @@ pub async fn games(
   ws: WebSocketUpgrade,
   State(state): State<Arc<AppState>>,
   cookies: CookieJar,
-) -> Result<Response, String> {
+) -> Result<Response, AppError> {
+  let token = cookies.get("token");
+  if token.is_some() {
+    let id = decode_header(token.unwrap().value())?.kid;
+
+    if id.is_some() {
+      let user = user::get_user_by_id(&state.pool, id.unwrap().parse::<i64>().unwrap())
+        .await?
+        .ok_or(AppError::InvalidToken)?;
+
+      return Ok(ws.on_upgrade(move |socket| handle_games_socket(socket, state, user.id.clone())));
+    }
+  }
+
   let user_id = cookies
     .get("user_id")
-    .ok_or("User cookie not found".to_string())
-    .map_err(|_| "User cookie not found".to_string())?
+    .ok_or(AppError::GuestCookieNotFound)
+    .map_err(|_| AppError::GuestCookieNotFound)?
     .value()
     .parse::<i64>()
-    .map_err(|_| "Invalid user_id cookie".to_string())?;
+    .map_err(|_| AppError::GuestCookieInvalid)?;
 
   Ok(ws.on_upgrade(move |socket| handle_games_socket(socket, state, user_id.clone())))
 }
@@ -450,6 +464,52 @@ pub async fn create(
       white_team: match input.team {
         Team::White => Some(user.id),
         _ => None,
+      },
+    },
+  )
+  .await?;
+
+  Ok((StatusCode::OK, Json(game)))
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct JoinGame {
+  id: String,
+}
+pub async fn join(
+  State(state): State<Arc<AppState>>,
+  Extension(user): Extension<user::User>,
+  Json(input): Json<JoinGame>,
+) -> Result<(StatusCode, Json<Chess>), AppError> {
+  let latest_game = chess::get_game_by_user_id(&state.pool, user.id).await?;
+  if latest_game.is_some() && latest_game.unwrap().state != CONSTANTS.finished {
+    return Err(AppError::GameInProgress);
+  };
+
+  let game_id = input
+    .id
+    .parse::<i64>()
+    .map_err(|_| AppError::InvalidGameId)?;
+
+  let game = chess::get_game_by_id(&state.pool, game_id)
+    .await?
+    .ok_or(AppError::InvalidGameId)?;
+
+  let game = chess::update_game(
+    &state.pool,
+    game.id,
+    &chess::UpdateGame {
+      state: Some(CONSTANTS.ongoing.to_string()),
+      result: None,
+      white_team: if game.white_team.is_none() {
+        Some(user.id)
+      } else {
+        None
+      },
+      black_team: if game.black_team.is_none() {
+        Some(user.id)
+      } else {
+        None
       },
     },
   )

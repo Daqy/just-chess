@@ -1,21 +1,20 @@
 use diesel::{
   ExpressionMethods, OptionalExtension, QueryDsl, Queryable, Selectable, SelectableHelper,
-  prelude::Insertable,
+  prelude::Insertable, query_builder::AsChangeset,
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl, pooled_connection::deadpool::Pool};
 use serde::{Deserialize, Serialize};
 
-use crate::models::{
-  schema::games::{self, belongs_to, black_team, white_team},
-  user,
-};
+use crate::{constants::serialize_i64_as_string, models::schema::games};
 
 #[derive(Debug, Queryable, Selectable, Clone, Serialize, Deserialize)]
 #[diesel(table_name = crate::models::schema::games)]
 #[diesel(check_for_backend(diesel::pg::Pg))]
 #[allow(dead_code)]
 pub struct Chess<T = i64> {
+  #[serde(serialize_with = "serialize_i64_as_string")]
   pub id: i64,
+
   pub belongs_to: T,
   pub state: String,
   pub result: Option<String>,
@@ -130,5 +129,30 @@ pub async fn create(
       .returning(Chess::as_returning())
       .get_result(&mut pool.get().await.unwrap())
       .await?,
+  )
+}
+#[derive(AsChangeset)]
+#[diesel(table_name = games)]
+pub struct UpdateGame {
+  pub state: Option<String>,
+  pub result: Option<String>,
+  pub white_team: Option<i64>,
+  pub black_team: Option<i64>,
+}
+
+pub async fn update_game(
+  pool: &Pool<AsyncPgConnection>,
+  game_id: i64,
+  game: &UpdateGame,
+) -> Result<Chess, diesel::result::Error> {
+  Ok(
+    diesel::update(games::table)
+      .filter(games::id.eq(game_id))
+      .set(game)
+      .returning(Chess::as_returning())
+      .get_results(&mut pool.get().await.unwrap())
+      .await?
+      .pop()
+      .unwrap(),
   )
 }
