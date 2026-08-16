@@ -193,26 +193,26 @@ async fn handle_game_socket(socket: WebSocket, state: Arc<AppState>, parsed_user
         }
       };
 
-      if user.role == UserRole::Determine {
-        let room_id = connect.roomid.parse::<i64>().unwrap();
-        game = match chess::get_game_by_id(&connect_pool, room_id).await {
-          Ok(game) => match game {
-            Some(game) => Some(game),
-            None => {
-              let _ = sender
-                .send(Message::Text(String::from(
-                  "Failed to find game with roomid",
-                )))
-                .await;
-              break;
-            }
-          },
-          Err(_) => {
-            let _ = sender.send(Message::Text(String::from("DB error"))).await;
+      let room_id = connect.roomid.parse::<i64>().unwrap();
+      game = match chess::get_game_by_id(&connect_pool, room_id).await {
+        Ok(game) => match game {
+          Some(game) => Some(game),
+          None => {
+            let _ = sender
+              .send(Message::Text(String::from(
+                "Failed to find game with roomid",
+              )))
+              .await;
             break;
           }
-        };
+        },
+        Err(_) => {
+          let _ = sender.send(Message::Text(String::from("DB error"))).await;
+          break;
+        }
+      };
 
+      if user.role == UserRole::Determine {
         let unwrap_game = game.clone().unwrap();
         if unwrap_game.black_team.is_some() && unwrap_game.black_team.unwrap() == user.id {
           user.role = UserRole::Player(Black)
@@ -258,7 +258,9 @@ async fn handle_game_socket(socket: WebSocket, state: Arc<AppState>, parsed_user
   tracing::debug!("{:?}", msg);
   let _ = tx.send(msg);
 
+  println!("hapened?, {:?}", game);
   if game.is_some() {
+    println!("failed?");
     let game_pool = state.pool.clone();
     let pieces = match pieces::get_pieces_by_game_id(&game_pool, game.clone().unwrap().id).await {
       Ok(pieces) => match pieces {
