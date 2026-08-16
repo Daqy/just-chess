@@ -40,6 +40,12 @@ export default function Games() {
     });
   });
 
+  socket.on("game-created", ({ data }) => {
+    setLobbies((lobbies) => {
+      return [...lobbies, data];
+    });
+  });
+
   useEffect(() => {
     socket.connect();
 
