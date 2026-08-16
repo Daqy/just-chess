@@ -21,10 +21,10 @@ export default function Promote({
     throw console.error("[react]: Invalid props have been passed in.");
   }
   const promotionOption = [
-    new Queen(piece.position, piece.team),
-    new Knight(piece.position, piece.team),
-    new Rook(piece.position, piece.team),
-    new Bishop(piece.position, piece.team),
+    new Queen("1", piece.position, piece.team),
+    new Knight("1", piece.position, piece.team),
+    new Rook("1", piece.position, piece.team),
+    new Bishop("1", piece.position, piece.team),
   ];
 
   const { x, y } = get_cords_from_grid_position(piece.position);

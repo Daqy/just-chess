@@ -23,6 +23,7 @@ const DEFAULT_POTENTIAL_MOVES = Object.freeze({
   nw: [],
 });
 export class Piece {
+  id: string;
   key: string;
   name: string;
   position: string;
@@ -40,12 +41,14 @@ export class Piece {
   jump: boolean;
 
   constructor(
+    id: string,
     name: string,
     position: string,
     team: Teams,
     move_directions: CompoassDirection[],
     jump = false,
   ) {
+    this.id = id;
     this.key = snowflake.generate();
     this.name = name;
     this.position = position;
@@ -119,6 +122,22 @@ export class Piece {
       x: new_x,
       y: new_y,
     });
+  }
+
+  add_moves(moves: string[]) {
+    moves.forEach((move) => this.add_move(move));
+  }
+
+  add_move(move: string) {
+    if (move.length !== 4) {
+      console.warn("Invalid move");
+      return;
+    }
+
+    const from = move.slice(0, 2);
+    const to = move.slice(2);
+
+    this.moves_made.push({ from, to });
   }
 
   generate_moves(pieces: Piece[], in_check = false) {
@@ -283,6 +302,11 @@ export class Piece {
     this.position = move;
   }
 
+  override_move(move: string) {
+    this.moves_made.push({ from: this.position, to: move });
+    this.position = move;
+  }
+
   compass_to_direction(compass: CompoassDirection) {
     if (
       (compass.custom_condition && compass.custom_condition(this)) ||
@@ -303,12 +327,14 @@ export class Pawn extends Piece {
   en_passant: string[] = [];
 
   constructor(
+    id: string,
     position: string,
     team: Teams,
     move_directions?: CompoassDirection[],
   ) {
     const teamDirection = team === "black" ? "s" : "n";
     super(
+      id,
       "pawn",
       position,
       team,
@@ -436,11 +462,13 @@ export class Pawn extends Piece {
 
 export class Queen extends Piece {
   constructor(
+    id: string,
     position: string,
     team: Teams,
     move_directions?: CompoassDirection[],
   ) {
     super(
+      id,
       "queen",
       position,
       team,
@@ -463,11 +491,14 @@ export class King extends Piece {
   castle: Record<string, Rook> = {};
 
   constructor(
+    id: string,
+
     position: string,
     team: Teams,
     move_directions?: CompoassDirection[],
   ) {
     super(
+      id,
       "king",
       position,
       team,
@@ -648,11 +679,14 @@ export class King extends Piece {
 
 export class Rook extends Piece {
   constructor(
+    id: string,
+
     position: string,
     team: Teams,
     move_directions?: CompoassDirection[],
   ) {
     super(
+      id,
       "rook",
       position,
       team,
@@ -668,11 +702,13 @@ export class Rook extends Piece {
 
 export class Bishop extends Piece {
   constructor(
+    id: string,
     position: string,
     team: Teams,
     move_directions?: CompoassDirection[],
   ) {
     super(
+      id,
       "bishop",
       position,
       team,
@@ -688,11 +724,13 @@ export class Bishop extends Piece {
 
 export class Knight extends Piece {
   constructor(
+    id: string,
     position: string,
     team: Teams,
     move_directions?: CompoassDirection[],
   ) {
     super(
+      id,
       "knight",
       position,
       team,
@@ -716,6 +754,7 @@ export class Knight extends Piece {
 //a1 = bottom left
 export const get_cords_from_grid_position = (cords: string) => {
   if (cords.length !== 2 || !cords.match(/[a-z][\d]/g)) {
+    console.log(cords);
     throw console.error("[chess] invalid cords passed in");
   }
   return {

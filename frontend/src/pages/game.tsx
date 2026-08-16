@@ -26,47 +26,39 @@ import { useSocket } from "../composable/useSocket";
 import Cookies from "universal-cookie";
 import { SnowflakeId } from "@akashrajpurohit/snowflake-id";
 import { useParams } from "react-router-dom";
+import { useUsername } from "@/stores/user";
+import { useSelector } from "react-redux";
 const move_audio = new Audio(MoveAudio);
 const capture_audio = new Audio(CaptureAudio);
 const snowflake = SnowflakeId();
 
+const piece_match = {
+  pawn: Pawn,
+  rook: Rook,
+  knight: Knight,
+  bishop: Bishop,
+  queen: Queen,
+  king: King,
+};
+
+type GameSocket = {
+  data: {
+    game: any;
+    pieces: any;
+    moves_made: { belongs_to: string; id: string; move_: string }[];
+  };
+};
+
 export default function Game() {
   const { id } = useParams();
   const cookies = new Cookies(null, { path: "/" });
+  const username = useSelector(useUsername);
 
   if (cookies.get("user_id") === undefined) {
     cookies.set("user_id", snowflake.generate());
   }
 
-  const [pieces, setPieces] = useState<Array<Piece>>([
-    ...Array(CONSTANTS.number_of_tile_per_row)
-      .fill(null)
-      .map(
-        (_, index) => new Pawn(`${CONSTANTS.alphabet.charAt(index)}2`, "white"),
-      ),
-    new Rook("a1", "white"),
-    new Knight("b1", "white"),
-    new Bishop("c1", "white"),
-    new Queen("d1", "white"),
-    new King("e1", "white"),
-    new Bishop("f1", "white"),
-    new Knight("g1", "white"),
-    new Rook("h1", "white"),
-    ...Array(CONSTANTS.number_of_tile_per_row)
-      .fill(null)
-      .map(
-        (_, index) => new Pawn(`${CONSTANTS.alphabet.charAt(index)}7`, "black"),
-      ),
-    new Rook("a8", "black"),
-    new Knight("b8", "black"),
-    new Bishop("c8", "black"),
-    new Queen("d8", "black"),
-    new King("e8", "black"),
-    new Bishop("f8", "black"),
-    new Pawn("d7", "black"),
-    new Knight("g8", "black"),
-    new Rook("h8", "black"),
-  ]);
+  const [pieces, setPieces] = useState<Array<Piece>>([]);
   const [currentPiece, setCurrentPiece] = useState<Piece>();
   const [pawnToPromote, setPawnToPromote] = useState<Pawn>();
   const [lastMovedPiece, setLastMovedPiece] = useState<Piece>();
@@ -76,16 +68,76 @@ export default function Game() {
   const kings = pieces.filter((piece) => piece instanceof King);
   const socket = useSocket("/room", id ?? "room-1");
 
-  socket.on("user-joined", ({ data }) => {
-    if (
-      data.id === cookies.get("user_id") &&
-      data.role.Player !== "spectator"
-    ) {
-      team.current = data.role.Player;
-    }
+  socket.on("kill-piece", ({ data }) => {
+    setPieces((pieces) => {
+      return pieces.filter((piece) => {
+        if (piece.id !== data.id) {
+          return true;
+        }
+
+        capture_audio.play();
+        return false;
+      });
+    });
+  });
+
+  socket.on("game", ({ data }: GameSocket) => {
+    setPieces((_) => {
+      const pieces = data.pieces
+        .filter((piece) => piece.state === "active")
+        .map((piece) => {
+          return new piece_match[piece.type_ as keyof typeof piece_match](
+            piece.id,
+            piece.position,
+            piece.team,
+          );
+        });
+
+      pieces.forEach((piece) => {
+        piece.add_moves(
+          data.moves_made
+            .filter((move_made) => move_made.belongs_to === piece.id)
+            .map((move_made) => move_made.move_),
+        );
+      });
+
+      generate_moves_for_pieces(pieces);
+
+      if (data.moves_made.length > 0) {
+        setLastMovedPiece(() => {
+          const piece = pieces.find(
+            (piece) =>
+              piece.id ===
+              data.moves_made[data.moves_made.length - 1].belongs_to,
+          );
+
+          if (piece === undefined) {
+            //pawn promotion, so piece no longer exists
+
+            const promotion_piece = data.pieces.find(
+              (piece) =>
+                piece.id ===
+                data.moves_made[data.moves_made.length - 1].belongs_to,
+            );
+            const move = data.moves_made[data.moves_made.length - 1].move_;
+
+            const from = move.slice(0, 2);
+            const to = move.slice(2);
+            promotion_piece.moves_made = [{ from, to }];
+            return promotion_piece;
+          }
+          return piece;
+        });
+      }
+
+      return pieces;
+    });
+
+    setTurn(() => (data.moves_made.length % 2 == 0 ? "white" : "black"));
   });
 
   socket.on("move", ({ data }) => {
+    console.log(data);
     const piece = pieces.find(
       (piece) =>
         piece.name === data.piece &&
@@ -95,11 +147,12 @@ export default function Game() {
 
     if (!piece) return;
 
-    if (piece.moves.passive.includes(data.to)) {
+    if (
+      piece.moves.passive.includes(data.to) ||
+      (piece instanceof King && piece.castle_moves.includes(data.to))
+    ) {
       move_audio.play();
     } else if (piece.moves.kill.includes(data.to)) {
-      // kill_move(data.to);
-
       setPieces((pieces) => {
         return pieces.filter((l_piece) => {
           if (l_piece.position !== data.to) {
@@ -112,7 +165,8 @@ export default function Game() {
 
       capture_audio.play();
     }
-    piece.move(data.to);
+
+    piece.override_move(data.to);
 
     if (check_promotion(piece)) {
       setPawnToPromote(piece as Pawn);
@@ -124,6 +178,33 @@ export default function Game() {
     setCurrentPiece(undefined);
 
     setTurn((turn) => (turn === "white" ? "black" : "white"));
+  });
+
+  socket.on("user-joined", ({ data }) => {
+    if (username == data.username) {
+      team.current = data.role.Player;
+    }
+  });
+
+  socket.on("promote", ({ data }) => {
+    setPieces((pieces) => {
+      const new_pieces = pieces.map((piece) => {
+        if (piece.id === data.id) {
+          const new_piece = new piece_match[
+            data.piece as keyof typeof piece_match
+          ](data.new_id, data.position, data.team);
+
+          new_piece.moves_made = piece.moves_made;
+
+          setLastMovedPiece(new_piece);
+
+          return new_piece;
+        }
+        return piece;
+      });
+      generate_moves_for_pieces(new_pieces);
+      return new_pieces;
+    });
   });
 
   const kingsInCheck = useMemo(() => {
@@ -141,6 +222,7 @@ export default function Game() {
     pieces.forEach((piece) => {
       if (piece === currentPiece) {
         socket.emit("move", {
+          id: piece.id,
           piece: piece.name,
           team: piece.team,
           from: currentPiece?.position,
@@ -165,6 +247,7 @@ export default function Game() {
   function check_promotion(piece: Piece) {
     return (
       piece instanceof Pawn &&
+      piece.team === team.current &&
       piece.position ===
         get_grid_position_from_cords(
           piece.direction === "n"
@@ -181,6 +264,12 @@ export default function Game() {
     setPieces((pieces) => {
       const pieces_copy = pieces.map((piece) => {
         if (piece instanceof Pawn && piece === pawnToPromote) {
+          socket.emit("promote", {
+            id: piece.id,
+            position: piece.position,
+            piece: pawn_promotion_choice.name,
+            team: piece.team,
+          });
           return pawn_promotion_choice;
         }
         return piece;
@@ -202,9 +291,16 @@ export default function Game() {
 
     setPieces((pieces) => {
       return pieces.filter((piece) => {
-        return !(
-          piece instanceof Pawn && piece.position === piece_to_remove_position
-        );
+        if (
+          piece instanceof Pawn &&
+          piece.position === piece_to_remove_position
+        ) {
+          socket.emit("kill-piece", {
+            id: piece.id,
+          });
+          return false;
+        }
+        return true;
       });
     });
 
@@ -217,10 +313,22 @@ export default function Game() {
       if (piece === rook_to_move) {
         const { x, y } = get_cords_from_grid_position(move);
         const { x: rook_x } = get_cords_from_grid_position(piece.position);
-        piece.position = get_grid_position_from_cords({
-          x: x + (rook_x > x ? -1 : 1),
-          y,
+
+        socket.emit("move", {
+          id: piece.id,
+          piece: piece.name,
+          team: piece.team,
+          from: piece.position,
+          to: get_grid_position_from_cords({
+            x: x + (rook_x > x ? -1 : 1),
+            y,
+          }),
         });
+
+        // piece.position = get_grid_position_from_cords({
+        //   x: x + (rook_x > x ? -1 : 1),
+        //   y,
+        // });
       }
 
       return piece;
@@ -235,7 +343,14 @@ export default function Game() {
           return true;
         }
 
-        return piece == currentPiece;
+        if (piece == currentPiece) {
+          return true;
+        }
+
+        socket.emit("kill-piece", {
+          id: piece.id,
+        });
+        return false;
       });
     });
 
