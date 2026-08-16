@@ -1,5 +1,6 @@
 mod constants;
 mod controllers;
+mod default_pieces;
 mod error;
 mod models;
 
@@ -38,12 +39,23 @@ pub enum Team {
 enum UserRole {
   Player(Team), // String represents the team color, e.g., "white" or "black"
   Spectator,
+  Determine,
 }
 
 #[derive(Eq, Hash, PartialEq, Clone, Debug, Serialize, Deserialize)]
 struct User {
   id: i64,
+  username: Option<String>,
   role: UserRole,
+}
+
+impl Team {
+  fn as_str(self) -> &'static str {
+    match self {
+      Team::White => "white",
+      Team::Black => "black",
+    }
+  }
 }
 
 struct RoomState {
@@ -97,7 +109,7 @@ async fn main() -> Result<(), anyhow::Error> {
         .route("/hello-world", routing::get(|| async { "Hello, World!" }))
         .route("/register", routing::post(user::create))
         .route("/login", routing::post(user::login))
-        .route("/room", routing::any(chess::handler))
+        .route("/room", routing::any(chess::game))
         .route("/games", routing::any(chess::games))
         .merge(auth_routes)
         .with_state(state),

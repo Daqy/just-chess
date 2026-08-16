@@ -18,33 +18,71 @@ use snowflaked::Generator;
 use tokio::sync::broadcast;
 
 use crate::{
-  AppState, RoomState, Team, User, UserRole,
+  AppState, RoomState,
+  Team::{self, Black, White},
+  User, UserRole,
   constants::CONSTANTS,
+  default_pieces::get_default_positions,
   error::AppError,
   models::{
     chess::{self, Chess},
+    pieces::{self, Moves, NewMove, NewPiece, Pieces, UpdatePiece},
     user,
   },
 };
 
-pub async fn handler(
+pub async fn game(
   ws: WebSocketUpgrade,
   State(state): State<Arc<AppState>>,
   cookies: CookieJar,
-) -> Result<Response, String> {
+) -> Result<Response, AppError> {
+  let token = cookies.get("token");
+  if token.is_some() {
+    let id = decode_header(token.unwrap().value())?.kid;
+
+    if id.is_some() {
+      let user = user::get_user_by_id(&state.pool, id.unwrap().parse::<i64>().unwrap())
+        .await?
+        .ok_or(AppError::InvalidToken)?;
+
+      return Ok(ws.on_upgrade(move |socket| {
+        handle_game_socket(
+          socket,
+          state,
+          User {
+            id: user.id,
+            username: Some(user.username),
+            role: UserRole::Determine,
+          },
+        )
+      }));
+    }
+  }
+
   let user_id = cookies
     .get("user_id")
-    .ok_or("User cookie not found".to_string())
-    .map_err(|_| "User cookie not found".to_string())?
+    .ok_or(AppError::GuestCookieNotFound)
+    .map_err(|_| AppError::GuestCookieNotFound)?
     .value()
     .parse::<i64>()
-    .map_err(|_| "Invalid user_id cookie".to_string())?;
+    .map_err(|_| AppError::GuestCookieInvalid)?;
 
-  Ok(ws.on_upgrade(move |socket| handle_socket(socket, state, user_id.clone())))
+  Ok(ws.on_upgrade(move |socket| {
+    handle_game_socket(
+      socket,
+      state,
+      User {
+        id: user_id,
+        username: None,
+        role: UserRole::Spectator,
+      },
+    )
+  }))
 }
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 struct Move {
+  id: String,
   from: String,
   to: String,
   team: String,
@@ -52,17 +90,52 @@ struct Move {
   clock: Option<GameClock>,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+struct PromoteData {
+  id: String,
+  position: String,
+  piece: String,
+  team: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+struct PromoteDataReturn {
+  id: String,
+  position: String,
+  piece: String,
+  team: String,
+  new_id: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+struct KillData {
+  id: String,
+}
+
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(tag = "type")]
 enum SocketRxMessage {
   #[serde(rename = "move")]
   Move { data: Move },
+
+  #[serde(rename = "kill-piece")]
+  KillMove { data: KillData },
+
+  #[serde(rename = "promote")]
+  Promote { data: PromoteData },
 }
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 struct GameClock {
   white_time: NaiveTime,
   black_time: NaiveTime,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+struct GameState {
+  game: Chess,
+  pieces: Vec<Pieces>,
+  moves_made: Vec<Moves>,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -76,22 +149,32 @@ pub enum SocketResMessage {
 
   #[serde(rename = "games")]
   Games { data: Vec<Chess<String>> },
+
+  #[serde(rename = "game-created")]
+  GameCreated { data: Chess<String> },
+
+  #[serde(rename = "game")]
+  Game { data: GameState },
+
+  #[serde(rename = "kill-piece")]
+  Killed { data: KillData },
+
+  #[serde(rename = "promote")]
+  Promote { data: PromoteDataReturn },
 }
 
-async fn handle_socket(socket: WebSocket, state: Arc<AppState>, userid: i64) {
+async fn handle_game_socket(socket: WebSocket, state: Arc<AppState>, parsed_user: User) {
   let (mut sender, mut receiver) = socket.split();
+
+  let mut user = parsed_user.clone();
 
   let mut tx = None::<broadcast::Sender<String>>;
   let mut roomid = String::new();
-  let mut user = User {
-    id: userid,
-    role: UserRole::Spectator,
-  };
+  let mut game: Option<Chess> = None;
+  let connect_pool = state.pool.clone();
 
   while let Some(Ok(msg)) = receiver.next().await {
     if let Message::Text(msg) = msg {
-      println!("msg, {:?}", msg);
-
       #[derive(Deserialize)]
       struct Connect {
         roomid: String,
@@ -109,6 +192,36 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, userid: i64) {
           break;
         }
       };
+
+      if user.role == UserRole::Determine {
+        let room_id = connect.roomid.parse::<i64>().unwrap();
+        game = match chess::get_game_by_id(&connect_pool, room_id).await {
+          Ok(game) => match game {
+            Some(game) => Some(game),
+            None => {
+              let _ = sender
+                .send(Message::Text(String::from(
+                  "Failed to find game with roomid",
+                )))
+                .await;
+              break;
+            }
+          },
+          Err(_) => {
+            let _ = sender.send(Message::Text(String::from("DB error"))).await;
+            break;
+          }
+        };
+
+        let unwrap_game = game.clone().unwrap();
+        if unwrap_game.black_team.is_some() && unwrap_game.black_team.unwrap() == user.id {
+          user.role = UserRole::Player(Black)
+        } else if unwrap_game.white_team.is_some() && unwrap_game.white_team.unwrap() == user.id {
+          user.role = UserRole::Player(White)
+        } else {
+          user.role = UserRole::Spectator
+        }
+      }
       // when user joins room, just add another entry to the state, just like below and then send a emit on the client, see if message is only recieved in that socket.
 
       {
@@ -119,20 +232,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, userid: i64) {
 
         tx = Some(room.tx.clone());
 
-        user = User {
-          id: userid,
-          role: if room.user_set.len() < 2 {
-            UserRole::Player(if room.user_set.len() == 0 {
-              Team::White
-            } else {
-              Team::Black
-            })
-          } else {
-            UserRole::Spectator
-          },
-        };
-
-        if !room.contains_user(userid) {
+        if !room.contains_user(user.id) {
           room.user_set.insert(user.clone());
         }
       }
@@ -155,14 +255,51 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, userid: i64) {
 
   // Send joined message to all subscribers.
   let msg = serde_json::to_string(&SocketResMessage::UserJoined { data: user.clone() }).unwrap();
-  println!("{:?}", msg);
   tracing::debug!("{:?}", msg);
   let _ = tx.send(msg);
+
+  if game.is_some() {
+    let game_pool = state.pool.clone();
+    let pieces = match pieces::get_pieces_by_game_id(&game_pool, game.clone().unwrap().id).await {
+      Ok(pieces) => match pieces {
+        Some(pieces) => pieces,
+        None => Vec::new(),
+      },
+      Err(_) => Vec::new(),
+    };
+
+    let moves_made = match pieces::get_moves_by_pieces_id(
+      &game_pool,
+      pieces
+        .clone()
+        .into_iter()
+        .map(|piece| piece.id)
+        .collect::<Vec<i64>>(),
+    )
+    .await
+    {
+      Ok(moves) => match moves {
+        Some(moves) => moves,
+        None => Vec::new(),
+      },
+      Err(_) => Vec::new(),
+    };
+
+    let msg = serde_json::to_string(&SocketResMessage::Game {
+      data: GameState {
+        game: game.unwrap(),
+        pieces,
+        moves_made,
+      },
+    })
+    .unwrap();
+    let _ = tx.send(msg);
+  }
 
   let send_roomid = roomid.clone();
   let mut send_task = tokio::spawn(async move {
     while let Ok(msg) = rx.recv().await {
-      println!("[{}:send]: {:?}", send_roomid, msg);
+      // println!("[{}:send]: {:?}", send_roomid, msg);
       // In any websocket error, break loop.
       if sender.send(Message::Text(msg)).await.is_err() {
         break;
@@ -175,25 +312,113 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, userid: i64) {
     let tx: broadcast::Sender<String> = tx.clone();
     let _user = user.clone();
     let roomid = roomid.clone();
-    // let recv_pool = state.pool.clone();
+    // let roomid = roomid.clone();
+    let recv_pool = state.pool.clone();
 
     // This task will receive messages from client and send them to broadcast subscribers.
     tokio::spawn(async move {
       while let Some(Ok(Message::Text(text))) = receiver.next().await {
-        println!("[{}:recv]: {:?}", roomid, text);
+        // println!("[{}:recv]: {:?}", roomid, text);
 
         let packets: SocketRxMessage = match serde_json::from_str(&text) {
           Ok(msg) => msg,
           Err(er) => {
-            println!("{:?}", er);
             break;
           }
         };
 
         match packets {
           SocketRxMessage::Move { data } => {
-            println!("Move data: {:?}", data);
+            let data_query = data.clone();
+            let _ = match pieces::update_pieces(
+              &recv_pool,
+              data_query.id.parse::<i64>().unwrap(),
+              UpdatePiece {
+                state: None,
+                position: Some(data_query.to),
+              },
+            )
+            .await
+            {
+              Ok(piece) => piece,
+              Err(_) => continue,
+            };
+            let mut generator = Generator::new(0);
+
+            let _ = pieces::create_move(
+              &recv_pool,
+              &NewMove {
+                id: generator.generate(),
+                belongs_to: data_query.id.parse::<i64>().unwrap(),
+                move_: format!("{}{}", data.from, data.to),
+              },
+            )
+            .await;
+
             let msg = serde_json::to_string(&SocketResMessage::Move { data }).unwrap();
+            let _ = tx.send(msg);
+          }
+          SocketRxMessage::KillMove { data } => {
+            let _ = match pieces::update_pieces(
+              &recv_pool,
+              data.id.parse::<i64>().unwrap(),
+              UpdatePiece {
+                state: Some("inactive".to_string()),
+                position: None,
+              },
+            )
+            .await
+            {
+              Ok(piece) => piece,
+              Err(_) => continue,
+            };
+
+            let msg = serde_json::to_string(&SocketResMessage::Killed { data }).unwrap();
+            let _ = tx.send(msg);
+          }
+          SocketRxMessage::Promote { data } => {
+            let _ = match pieces::update_pieces(
+              &recv_pool,
+              data.id.parse::<i64>().unwrap(),
+              UpdatePiece {
+                state: Some("promoted".to_string()),
+                position: None,
+              },
+            )
+            .await
+            {
+              Ok(piece) => piece,
+              Err(_) => continue,
+            };
+            let mut generator = Generator::new(0);
+
+            let piece_data = data.clone();
+            let piece = match pieces::create_pieces(
+              &recv_pool,
+              &vec![NewPiece {
+                id: generator.generate(),
+                belongs_to: roomid.parse::<i64>().unwrap(),
+                position: piece_data.position,
+                state: "active".to_string(),
+                team: piece_data.team,
+                type_: piece_data.piece,
+              }],
+            )
+            .await
+            {
+              Ok(piece) => piece,
+              Err(_) => continue,
+            };
+
+            let data = PromoteDataReturn {
+              id: data.id,
+              new_id: piece.id.to_string(),
+              piece: data.piece,
+              position: data.position,
+              team: data.team,
+            };
+
+            let msg = serde_json::to_string(&SocketResMessage::Promote { data }).unwrap();
             let _ = tx.send(msg);
           }
         }
@@ -206,7 +431,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, userid: i64) {
   _ = (&mut recv_task) => send_task.abort(),
   };
 
-  let msg = format!("{} left {}.", userid, roomid);
+  let msg = format!("{} left {}.", user.id, roomid);
   tracing::debug!("{}", msg);
   let _ = tx.send(msg);
   let mut rooms = state.rooms.lock().unwrap();
@@ -257,13 +482,12 @@ async fn handle_games_socket(socket: WebSocket, state: Arc<AppState>, userid: i6
   let mut roomid = String::new();
   let user = User {
     id: userid,
+    username: None,
     role: UserRole::Spectator,
   };
 
   while let Some(Ok(msg)) = receiver.next().await {
     if let Message::Text(msg) = msg {
-      println!("msg, {:?}", msg);
-
       #[derive(Deserialize)]
       struct Connect {
         roomid: String,
@@ -314,14 +538,13 @@ async fn handle_games_socket(socket: WebSocket, state: Arc<AppState>, userid: i6
 
   // Send joined message to all subscribers.
   let msg = serde_json::to_string(&SocketResMessage::UserJoined { data: user.clone() }).unwrap();
-  println!("{:?}", msg);
   tracing::debug!("{:?}", msg);
   let _ = tx.send(msg);
 
   let send_roomid = roomid.clone();
   let mut send_task = tokio::spawn(async move {
     while let Ok(msg) = rx.recv().await {
-      println!("[{}:send]: {:?}", send_roomid, msg);
+      // println!("[{}:send]: {:?}", send_roomid, msg);
       // In any websocket error, break loop.
       if sender.send(Message::Text(msg)).await.is_err() {
         break;
@@ -339,19 +562,17 @@ async fn handle_games_socket(socket: WebSocket, state: Arc<AppState>, userid: i6
     // This task will receive messages from client and send them to broadcast subscribers.
     tokio::spawn(async move {
       while let Some(Ok(Message::Text(text))) = receiver.next().await {
-        println!("[{}:recv]: {:?}", roomid, text);
+        // println!("[{}:recv]: {:?}", roomid, text);
 
         let packets: SocketResMessageGames = match serde_json::from_str(&text) {
           Ok(msg) => msg,
           Err(er) => {
-            println!("{:?}", er);
             break;
           }
         };
 
         match packets {
           SocketResMessageGames::Games => {
-            // println!("Move data: {:?}", data);
             let games =
               match chess::get_games_by_state(&recv_pool, CONSTANTS.awaiting.to_string()).await {
                 Ok(games) => games,
@@ -468,6 +689,34 @@ pub async fn create(
     },
   )
   .await?;
+
+  let chess_pieces = get_default_positions(game.id);
+  let _ = pieces::create_pieces(&state.pool, &chess_pieces).await?;
+
+  let rooms = state.rooms.lock().unwrap();
+
+  if rooms.contains_key("room-games") {
+    let room = rooms.get("room-games").unwrap();
+
+    let msg = serde_json::to_string(&SocketResMessage::GameCreated {
+      data: game.clone().into_string(
+        user.username.clone(),
+        if game.clone().white_team.is_some() {
+          Some(user.username.clone())
+        } else {
+          None
+        },
+        if game.clone().black_team.is_some() {
+          Some(user.username.clone())
+        } else {
+          None
+        },
+      ),
+    })
+    .unwrap();
+
+    let _ = room.tx.send(msg);
+  }
 
   Ok((StatusCode::OK, Json(game)))
 }

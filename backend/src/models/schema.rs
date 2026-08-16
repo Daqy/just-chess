@@ -17,6 +17,33 @@ diesel::table! {
 }
 
 diesel::table! {
+    moves (id) {
+        id -> Int8,
+        belongs_to -> Int8,
+        #[sql_name = "move"]
+        #[max_length = 30]
+        move_ -> Varchar,
+        moved -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    pieces (id) {
+        id -> Int8,
+        belongs_to -> Int8,
+        #[max_length = 30]
+        position -> Varchar,
+        #[max_length = 30]
+        state -> Varchar,
+        #[max_length = 30]
+        team -> Varchar,
+        #[sql_name = "type"]
+        #[max_length = 30]
+        type_ -> Varchar,
+    }
+}
+
+diesel::table! {
     users (id) {
         id -> Int8,
         #[max_length = 30]
@@ -28,4 +55,7 @@ diesel::table! {
     }
 }
 
-diesel::allow_tables_to_appear_in_same_query!(games, users,);
+diesel::joinable!(moves -> pieces (belongs_to));
+diesel::joinable!(pieces -> games (belongs_to));
+
+diesel::allow_tables_to_appear_in_same_query!(games, moves, pieces, users,);
