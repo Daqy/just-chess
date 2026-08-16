@@ -2,7 +2,9 @@ import React from "react";
 import CONSTANTS from "../../constants";
 import {
   get_cords_from_grid_position,
+  // get_cords_from_grid_position,
   get_translate_values_by_position,
+  type Teams,
 } from "../game-pieces";
 
 export default function BaseSquare({
@@ -11,12 +13,14 @@ export default function BaseSquare({
   position,
   onClick,
   children,
+  player_view = "white",
 }: {
   custom_class?: string;
   custom_style?: Record<string, string>;
   position?: string;
   onClick?: (...args: unknown[]) => unknown;
   children?: React.ReactNode;
+  player_view: Teams;
 }) {
   return (
     <div
@@ -25,7 +29,7 @@ export default function BaseSquare({
       style={{
         width: `${CONSTANTS.piece_size}%`,
         transform: position
-          ? `translate(${get_translate_values_by_position(get_cords_from_grid_position(position))})`
+          ? `translate(${get_translate_values_by_position(get_cords_from_grid_position(position, player_view))})`
           : "",
         ...custom_style,
       }}

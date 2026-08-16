@@ -63,7 +63,7 @@ export default function Game() {
   const [pawnToPromote, setPawnToPromote] = useState<Pawn>();
   const [lastMovedPiece, setLastMovedPiece] = useState<Piece>();
   const [turn, setTurn] = useState<Teams>("white");
-  const team = useRef<Teams | null>(null);
+  const [team, setTeam] = useState<Teams | null>(null);
 
   const kings = pieces.filter((piece) => piece instanceof King);
   const socket = useSocket("/room", id ?? "room-1");
@@ -182,7 +182,7 @@ export default function Game() {
 
   socket.on("user-joined", ({ data }) => {
     if (username == data.username) {
-      team.current = data.role.Player;
+      setTeam(data.role.Player);
     }
   });
 
@@ -247,7 +247,7 @@ export default function Game() {
   function check_promotion(piece: Piece) {
     return (
       piece instanceof Pawn &&
-      piece.team === team.current &&
+      piece.team === team &&
       piece.position ===
         get_grid_position_from_cords(
           piece.direction === "n"
@@ -358,7 +358,7 @@ export default function Game() {
   }
 
   function select_piece(piece: Piece) {
-    if (turn !== team.current || piece.team !== turn) {
+    if (turn !== team || piece.team !== turn) {
       return;
     }
     if (currentPiece && currentPiece === piece) {
@@ -431,8 +431,14 @@ export default function Game() {
     check_checkmate(kingsInCheck);
   }, [kingsInCheck]);
 
+  const getPlayerTeamView = () => {
+    return team ?? "white";
+  };
+
   return (
-    <div className="game m-auto bg-base w-4/5 max-h-9/12 max-w-[75vh] aspect-square rounded-md overflow-hidden relative">
+    <div
+      className={`game m-auto bg-base w-4/5 max-h-9/12 max-w-[75vh] aspect-square rounded-md overflow-hidden relative`}
+    >
       <button
         className="fixed bg-white text-black px-4 py-2 top-0 right-0"
         onClick={() => socket.emit("test")}
@@ -442,7 +448,11 @@ export default function Game() {
       <Board />
 
       {kingsInCheck?.map((king) => (
-        <InCheckSquare key={king.position} position={king.position} />
+        <InCheckSquare
+          key={king.position}
+          position={king.position}
+          player_view={getPlayerTeamView()}
+        />
       ))}
 
       {lastMovedPiece ? (
@@ -461,6 +471,7 @@ export default function Game() {
               hide={currentPiece?.moves.kill.includes(move_made) ?? false}
               prepositions={prepositions}
               move_position={move_made}
+              player_view={getPlayerTeamView()}
             />
           );
         })
@@ -473,16 +484,27 @@ export default function Game() {
           piece={piece}
           selected={currentPiece === piece}
           on_select={select_piece}
+          player_view={getPlayerTeamView()}
         />
       ))}
 
       {currentPiece?.moves.passive.map((move) => (
-        <MoveSquare key={move} move_position={move} on_move={movePiece} />
+        <MoveSquare
+          key={move}
+          move_position={move}
+          on_move={movePiece}
+          player_view={getPlayerTeamView()}
+        />
       ))}
 
       {currentPiece instanceof Pawn ? (
         currentPiece.en_passant.map((move) => (
-          <MoveSquare key={move} move_position={move} on_move={en_passant} />
+          <MoveSquare
+            key={move}
+            move_position={move}
+            on_move={en_passant}
+            player_view={getPlayerTeamView()}
+          />
         ))
       ) : (
         <></>
@@ -490,18 +512,32 @@ export default function Game() {
 
       {currentPiece instanceof King ? (
         currentPiece.castle_moves.map((move) => (
-          <MoveSquare key={move} move_position={move} on_move={castle} />
+          <MoveSquare
+            key={move}
+            move_position={move}
+            on_move={castle}
+            player_view={getPlayerTeamView()}
+          />
         ))
       ) : (
         <></>
       )}
 
       {currentPiece?.moves.kill.map((move) => (
-        <KillSquare key={move} move_position={move} on_kill_move={kill_move} />
+        <KillSquare
+          key={move}
+          move_position={move}
+          on_kill_move={kill_move}
+          player_view={getPlayerTeamView()}
+        />
       ))}
 
       {pawnToPromote ? (
-        <Promote piece={pawnToPromote} on_promotion={promote} />
+        <Promote
+          piece={pawnToPromote}
+          on_promotion={promote}
+          player_view={getPlayerTeamView()}
+        />
       ) : (
         <></>
       )}

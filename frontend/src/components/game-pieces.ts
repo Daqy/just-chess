@@ -752,20 +752,40 @@ export class Knight extends Piece {
 // ==== helpers ==== //
 
 //a1 = bottom left
-export const get_cords_from_grid_position = (cords: string) => {
+export const get_cords_from_grid_position = (
+  cords: string,
+  view: Teams = "white",
+) => {
   if (cords.length !== 2 || !cords.match(/[a-z][\d]/g)) {
     console.log(cords);
     throw console.error("[chess] invalid cords passed in");
   }
+
+  const alpha =
+    view === "white"
+      ? CONSTANTS.alphabet
+      : CONSTANTS.alphabet
+          .slice(0, CONSTANTS.number_of_tile_per_row)
+          .split("")
+          .reverse()
+          .join("");
+
+  const new_y =
+    view === "white"
+      ? Number(cords.charAt(1))
+      : CONSTANTS.number_of_tile_per_row - Number(cords.charAt(1)) + 1;
+
   return {
-    x: CONSTANTS.alphabet.indexOf(cords.charAt(0)) + 1,
-    y: Number(cords.charAt(1)),
+    x: alpha.indexOf(cords.charAt(0)) + 1,
+    y: new_y,
   };
 };
 
 export const get_grid_position_from_cords = (
   cords: Record<"x" | "y", number>,
 ) => {
+  //reverse aloha
+  // remove y from cords
   return `${CONSTANTS.alphabet[cords.x - 1]}${cords.y}`;
 };
 
