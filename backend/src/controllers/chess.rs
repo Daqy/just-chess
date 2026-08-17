@@ -768,3 +768,27 @@ pub async fn join(
 
   Ok((StatusCode::OK, Json(game)))
 }
+
+#[derive(Serialize, Deserialize)]
+pub struct LatestGame {
+  id: String,
+}
+pub async fn latest_game(
+  State(state): State<Arc<AppState>>,
+  Extension(user): Extension<user::User>,
+) -> Result<(StatusCode, Json<LatestGame>), AppError> {
+  let game = chess::get_game_by_user_id(&state.pool, user.id)
+    .await?
+    .ok_or(AppError::NoGameFound)?;
+
+  if game.state == CONSTANTS.finished.to_string() {
+    return Err(AppError::NoGameFound);
+  }
+
+  Ok((
+    StatusCode::OK,
+    Json(LatestGame {
+      id: game.id.to_string(),
+    }),
+  ))
+}

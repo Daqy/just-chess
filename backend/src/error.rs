@@ -37,6 +37,9 @@ pub enum AppError {
   #[error("Unable to find game")]
   InvalidGameId,
 
+  #[error("User hasn't played in any games")]
+  NoGameFound,
+
   #[error("Error occured with database")]
   Database(#[from] diesel::result::Error),
 }
