@@ -38,14 +38,14 @@ export type GameSocket = {
   data: {
     game: {
       id: string;
-      belongs_to: number;
+      belongs_to: string;
       state: string;
       result?: string;
-      white_team: number;
-      black_team: number;
+      white_team: string;
+      black_team: string;
       length_of_game: number;
       increments: number;
-    }[];
+    };
     pieces: {
       id: string;
       belongs_to: string;
@@ -55,6 +55,8 @@ export type GameSocket = {
       type_: string;
     }[];
     moves_made: { belongs_to: string; id: string; move_: string }[];
+    white_team: Player;
+    black_team: Player;
   };
 };
 
@@ -89,12 +91,12 @@ export default function Game() {
     GameSocket["data"]["pieces"]
   >([]);
   const [whiteTeamPlayer, setWhiteTeamPlayer] = useState<Player>({
-    username: "Daqy",
-    rating: 1000,
+    username: "waiting",
+    rating: 0,
   });
   const [blackTeamPlayer, setBlackTeamPlayer] = useState<Player>({
-    username: "testing",
-    rating: 1000,
+    username: "waiting",
+    rating: 0,
   });
   const [movesMade, setMovesMade] = useState<GameSocket["data"]["moves_made"]>(
     [],
@@ -117,6 +119,8 @@ export default function Game() {
   });
 
   socket.on("game", ({ data }: GameSocket) => {
+    setWhiteTeamPlayer(() => data.white_team);
+    setBlackTeamPlayer(() => data.black_team);
     setPieces((_) => {
       const pieces = data.pieces
         .filter((piece) => piece.state === "active")
