@@ -131,11 +131,19 @@ struct GameClock {
   black_time: NaiveTime,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+struct Player {
+  username: String,
+  rating: i64,
+}
+
 #[derive(Serialize, Deserialize, Debug)]
 struct GameState {
-  game: Chess,
+  game: Chess<String>,
   pieces: Vec<Pieces>,
   moves_made: Vec<Moves>,
+  white_team: Option<Player>,
+  black_team: Option<Player>,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -258,9 +266,7 @@ async fn handle_game_socket(socket: WebSocket, state: Arc<AppState>, parsed_user
   tracing::debug!("{:?}", msg);
   let _ = tx.send(msg);
 
-  println!("hapened?, {:?}", game);
   if game.is_some() {
-    println!("failed?");
     let game_pool = state.pool.clone();
     let pieces = match pieces::get_pieces_by_game_id(&game_pool, game.clone().unwrap().id).await {
       Ok(pieces) => match pieces {
@@ -286,12 +292,81 @@ async fn handle_game_socket(socket: WebSocket, state: Arc<AppState>, parsed_user
       },
       Err(_) => Vec::new(),
     };
+    let game = game.unwrap();
+
+    let mut belongs_to: Option<String> = None;
+    let white_team: Option<user::User> = if game.white_team.is_some() {
+      match user::get_user_by_id(&game_pool, game.white_team.unwrap()).await {
+        Ok(user) => match user {
+          Some(user) => {
+            if user.id == game.belongs_to {
+              belongs_to = Some(user.username.clone());
+            }
+            Some(user)
+          }
+          None => None,
+        },
+        Err(_) => panic!("User should exist"),
+      }
+    } else {
+      None
+    };
+    let black_team: Option<user::User> = if game.black_team.is_some() {
+      match user::get_user_by_id(&game_pool, game.black_team.unwrap()).await {
+        Ok(user) => match user {
+          Some(user) => {
+            if user.id == game.belongs_to {
+              belongs_to = Some(user.username.clone());
+            }
+            Some(user)
+          }
+          None => None,
+        },
+        Err(_) => panic!("User should exist"),
+      }
+    } else {
+      None
+    };
+
+    let black_team = if black_team.is_some() {
+      Some(Player {
+        username: black_team.clone().unwrap().username,
+        rating: black_team.unwrap().rating,
+      })
+    } else {
+      None
+    };
+
+    let white_team = if white_team.is_some() {
+      Some(Player {
+        username: white_team.clone().unwrap().username,
+        rating: white_team.unwrap().rating,
+      })
+    } else {
+      None
+    };
+
+    let game = game.into_string(
+      belongs_to.unwrap(),
+      if white_team.is_some() {
+        Some(white_team.clone().unwrap().username)
+      } else {
+        None
+      },
+      if black_team.is_some() {
+        Some(black_team.clone().unwrap().username)
+      } else {
+        None
+      },
+    );
 
     let msg = serde_json::to_string(&SocketResMessage::Game {
       data: GameState {
-        game: game.unwrap(),
+        game,
         pieces,
         moves_made,
+        white_team,
+        black_team,
       },
     })
     .unwrap();
@@ -543,7 +618,7 @@ async fn handle_games_socket(socket: WebSocket, state: Arc<AppState>, userid: i6
   tracing::debug!("{:?}", msg);
   let _ = tx.send(msg);
 
-  let send_roomid = roomid.clone();
+  let _send_roomid = roomid.clone();
   let mut send_task = tokio::spawn(async move {
     while let Ok(msg) = rx.recv().await {
       // println!("[{}:send]: {:?}", send_roomid, msg);
@@ -558,7 +633,7 @@ async fn handle_games_socket(socket: WebSocket, state: Arc<AppState>, userid: i6
     // Clone things we want to pass to the receiving task.
     let tx: broadcast::Sender<String> = tx.clone();
     let _user = user.clone();
-    let roomid = roomid.clone();
+    let _roomid = roomid.clone();
     let recv_pool = state.pool.clone();
 
     // This task will receive messages from client and send them to broadcast subscribers.
