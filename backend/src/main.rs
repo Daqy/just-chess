@@ -97,6 +97,7 @@ async fn main() -> Result<(), anyhow::Error> {
     .route("/get-user", routing::get(user::get))
     .route("/create-game", routing::post(chess::create))
     .route("/join-game", routing::post(chess::join))
+    .route("/logout", routing::post(user::logout))
     .layer(middleware::from_fn_with_state(
       Arc::clone(&state),
       user::verify,

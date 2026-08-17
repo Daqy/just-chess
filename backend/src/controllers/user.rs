@@ -180,3 +180,27 @@ pub async fn get(
     }),
   ))
 }
+
+pub async fn logout(cookies: CookieJar) -> CookieJar {
+  let token = encode(
+    &Header {
+      kid: None,
+      ..Default::default()
+    },
+    &Claims {
+      exp: (Utc::now().naive_utc()).and_utc().timestamp() as usize,
+    },
+    &EncodingKey::from_secret("secret".as_ref()),
+  )
+  .unwrap();
+
+  let cookie = Cookie::build(("token", token))
+    .path("/")
+    .secure(true)
+    // .http_only(true)
+    .same_site(SameSite::Strict)
+    .max_age(time::Duration::seconds(1))
+    .build();
+
+  cookies.add(cookie)
+}
