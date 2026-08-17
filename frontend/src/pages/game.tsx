@@ -1,18 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Board from "@components/board";
 import {
   Piece,
   Pawn,
-  Rook,
-  Knight,
   King,
-  Bishop,
-  Queen,
   get_cords_from_grid_position,
   get_grid_position_from_cords,
   type Teams,
 } from "@components/game-pieces";
-import CONSTANTS from "@/constants";
+import CONSTANTS, { piece_match } from "@/constants";
 import "@assets/css/game.css";
 import Promote from "@components/promote-modal";
 import MoveSquare from "@components/squares/move-square";
@@ -31,21 +27,45 @@ import { useSelector } from "react-redux";
 const move_audio = new Audio(MoveAudio);
 const capture_audio = new Audio(CaptureAudio);
 const snowflake = SnowflakeId();
+import ChessTable from "@/components/chess-table";
 
-const piece_match = {
-  pawn: Pawn,
-  rook: Rook,
-  knight: Knight,
-  bishop: Bishop,
-  queen: Queen,
-  king: King,
+export type Player = {
+  username: string;
+  rating: number;
 };
 
-type GameSocket = {
+export type GameSocket = {
   data: {
-    game: any;
-    pieces: any;
+    game: {
+      id: string;
+      belongs_to: number;
+      state: string;
+      result?: string;
+      white_team: number;
+      black_team: number;
+      length_of_game: number;
+      increments: number;
+    }[];
+    pieces: {
+      id: string;
+      belongs_to: string;
+      position: string;
+      state: string;
+      team: Teams;
+      type_: string;
+    }[];
     moves_made: { belongs_to: string; id: string; move_: string }[];
+  };
+};
+
+type MoveDataSocket = {
+  data: {
+    clock?: number;
+    from: string;
+    id: string;
+    piece: string;
+    team: Teams;
+    to: string;
   };
 };
 
@@ -64,6 +84,21 @@ export default function Game() {
   const [lastMovedPiece, setLastMovedPiece] = useState<Piece>();
   const [turn, setTurn] = useState<Teams>("white");
   const [team, setTeam] = useState<Teams | null>(null);
+
+  const [inactivePieces, setInactivePieces] = useState<
+    GameSocket["data"]["pieces"]
+  >([]);
+  const [whiteTeamPlayer, setWhiteTeamPlayer] = useState<Player>({
+    username: "Daqy",
+    rating: 1000,
+  });
+  const [blackTeamPlayer, setBlackTeamPlayer] = useState<Player>({
+    username: "testing",
+    rating: 1000,
+  });
+  const [movesMade, setMovesMade] = useState<GameSocket["data"]["moves_made"]>(
+    [],
+  );
 
   const kings = pieces.filter((piece) => piece instanceof King);
   const socket = useSocket("/room", id ?? "room-1");
@@ -132,18 +167,25 @@ export default function Game() {
 
       return pieces;
     });
-
+    setInactivePieces(() =>
+      data.pieces.filter((piece) => piece.state !== "active"),
+    );
+    setMovesMade(() => data.moves_made);
     setTurn(() => (data.moves_made.length % 2 == 0 ? "white" : "black"));
   });
 
-  socket.on("move", ({ data }) => {
-    console.log(data);
+  socket.on("move", ({ data }: MoveDataSocket) => {
     const piece = pieces.find(
       (piece) =>
         piece.name === data.piece &&
         piece.team === data.team &&
         piece.position === data.from,
     );
+
+    setMovesMade((movesMade) => [
+      ...movesMade,
+      { id: "move", belongs_to: data.id, move_: `${data.from}${data.to}` },
+    ]);
 
     if (!piece) return;
 
@@ -365,7 +407,6 @@ export default function Game() {
       return setCurrentPiece(undefined);
     }
 
-    console.log(piece);
     setCurrentPiece(piece);
   }
 
@@ -436,111 +477,120 @@ export default function Game() {
   };
 
   return (
-    <div
-      className={`game m-auto bg-base w-4/5 max-h-9/12 max-w-[75vh] aspect-square rounded-md overflow-hidden relative`}
-    >
-      <button
-        className="fixed bg-white text-black px-4 py-2 top-0 right-0"
-        onClick={() => socket.emit("test")}
+    <div className="max-h-9/12 max-w-[75vh] flex w-full items-center gap-2 mx-4">
+      <div
+        className={`game w-[70%] bg-base aspect-square rounded-md overflow-hidden relative`}
       >
-        test emit
-      </button>
-      <Board player_view={getPlayerTeamView()} />
+        <button
+          className="fixed bg-white text-black px-4 py-2 top-0 right-0"
+          onClick={() => socket.emit("test")}
+        >
+          test emit
+        </button>
+        <Board player_view={getPlayerTeamView()} />
 
-      {kingsInCheck?.map((king) => (
-        <InCheckSquare
-          key={king.position}
-          position={king.position}
-          player_view={getPlayerTeamView()}
-        />
-      ))}
+        {kingsInCheck?.map((king) => (
+          <InCheckSquare
+            key={king.position}
+            position={king.position}
+            player_view={getPlayerTeamView()}
+          />
+        ))}
 
-      {lastMovedPiece ? (
-        (
-          Object.keys(
-            lastMovedPiece.moves_made[lastMovedPiece.moves_made.length - 1],
-          ) as ["from" | "to"]
-        ).map((prepositions) => {
-          const move_made =
-            lastMovedPiece.moves_made[lastMovedPiece.moves_made.length - 1][
-              prepositions
-            ];
-          return (
-            <MovedSqare
-              key={`${prepositions}-${move_made}`}
-              hide={currentPiece?.moves.kill.includes(move_made) ?? false}
-              prepositions={prepositions}
-              move_position={move_made}
+        {lastMovedPiece ? (
+          (
+            Object.keys(
+              lastMovedPiece.moves_made[lastMovedPiece.moves_made.length - 1],
+            ) as ["from" | "to"]
+          ).map((prepositions) => {
+            const move_made =
+              lastMovedPiece.moves_made[lastMovedPiece.moves_made.length - 1][
+                prepositions
+              ];
+            return (
+              <MovedSqare
+                key={`${prepositions}-${move_made}`}
+                hide={currentPiece?.moves.kill.includes(move_made) ?? false}
+                prepositions={prepositions}
+                move_position={move_made}
+                player_view={getPlayerTeamView()}
+              />
+            );
+          })
+        ) : (
+          <></>
+        )}
+        {pieces.map((piece) => (
+          <PieceSquare
+            key={piece.key}
+            piece={piece}
+            selected={currentPiece === piece}
+            on_select={select_piece}
+            player_view={getPlayerTeamView()}
+          />
+        ))}
+
+        {currentPiece?.moves.passive.map((move) => (
+          <MoveSquare
+            key={move}
+            move_position={move}
+            on_move={movePiece}
+            player_view={getPlayerTeamView()}
+          />
+        ))}
+
+        {currentPiece instanceof Pawn ? (
+          currentPiece.en_passant.map((move) => (
+            <MoveSquare
+              key={move}
+              move_position={move}
+              on_move={en_passant}
               player_view={getPlayerTeamView()}
             />
-          );
-        })
-      ) : (
-        <></>
-      )}
-      {pieces.map((piece) => (
-        <PieceSquare
-          key={piece.key}
-          piece={piece}
-          selected={currentPiece === piece}
-          on_select={select_piece}
-          player_view={getPlayerTeamView()}
-        />
-      ))}
+          ))
+        ) : (
+          <></>
+        )}
 
-      {currentPiece?.moves.passive.map((move) => (
-        <MoveSquare
-          key={move}
-          move_position={move}
-          on_move={movePiece}
-          player_view={getPlayerTeamView()}
-        />
-      ))}
+        {currentPiece instanceof King ? (
+          currentPiece.castle_moves.map((move) => (
+            <MoveSquare
+              key={move}
+              move_position={move}
+              on_move={castle}
+              player_view={getPlayerTeamView()}
+            />
+          ))
+        ) : (
+          <></>
+        )}
 
-      {currentPiece instanceof Pawn ? (
-        currentPiece.en_passant.map((move) => (
-          <MoveSquare
+        {currentPiece?.moves.kill.map((move) => (
+          <KillSquare
             key={move}
             move_position={move}
-            on_move={en_passant}
+            on_kill_move={kill_move}
             player_view={getPlayerTeamView()}
           />
-        ))
-      ) : (
-        <></>
-      )}
+        ))}
 
-      {currentPiece instanceof King ? (
-        currentPiece.castle_moves.map((move) => (
-          <MoveSquare
-            key={move}
-            move_position={move}
-            on_move={castle}
+        {pawnToPromote ? (
+          <Promote
+            piece={pawnToPromote}
+            on_promotion={promote}
             player_view={getPlayerTeamView()}
           />
-        ))
-      ) : (
-        <></>
-      )}
-
-      {currentPiece?.moves.kill.map((move) => (
-        <KillSquare
-          key={move}
-          move_position={move}
-          on_kill_move={kill_move}
-          player_view={getPlayerTeamView()}
-        />
-      ))}
-
-      {pawnToPromote ? (
-        <Promote
-          piece={pawnToPromote}
-          on_promotion={promote}
-          player_view={getPlayerTeamView()}
-        />
-      ) : (
-        <></>
-      )}
+        ) : (
+          <></>
+        )}
+      </div>
+      <ChessTable
+        blackTeamPlayer={blackTeamPlayer}
+        inactivePieces={inactivePieces}
+        movesMade={movesMade}
+        whiteTeamPlayer={whiteTeamPlayer}
+        pieces={pieces}
+      />
     </div>
   );
 }

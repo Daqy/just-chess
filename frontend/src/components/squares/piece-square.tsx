@@ -13,20 +13,24 @@ export default function PieceSquare({
   selected,
   on_select,
   player_view = "white",
+  to_transform = true,
 }: {
   piece: Piece;
   selected: boolean;
   on_select: (piece: Piece) => void;
   player_view?: Teams;
+  to_transform?: boolean;
 }) {
   return (
     <BaseSquare
       player_view={player_view}
-      custom_class={`${piece.name} ${piece.team} bg-center bg-no-repeat bg-size-[85%_85%]  ${selected ? "selected" : ""} transition-transform duration-150 ease-in`}
+      custom_class={`${piece.name} ${piece.team} bg-center bg-no-repeat bg-size-[85%_85%] ${selected ? "selected" : ""} transition-transform duration-150 ease-in`}
       onClick={() => on_select(piece)}
       custom_style={{
         backgroundImage: `url("${piece.get_image()}")`,
-        transform: `translate(${get_translate_values_by_position(get_cords_from_grid_position(piece.position, player_view))})`,
+        transform: to_transform
+          ? `translate(${get_translate_values_by_position(get_cords_from_grid_position(piece.position, player_view))})`
+          : ``,
       }}
     />
   );

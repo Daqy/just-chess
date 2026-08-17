@@ -1,3 +1,12 @@
+import {
+  Bishop,
+  King,
+  Knight,
+  Pawn,
+  Queen,
+  Rook,
+} from "./components/game-pieces";
+
 const base = {
   alphabet: "abcdefghijklmnopqrstuvwxyz",
   number_of_tile_per_row: 8,
@@ -9,3 +18,12 @@ export const CONSTANTS = Object.freeze({
 });
 
 export default CONSTANTS;
+
+export const piece_match = {
+  pawn: Pawn,
+  rook: Rook,
+  knight: Knight,
+  bishop: Bishop,
+  queen: Queen,
+  king: King,
+};
