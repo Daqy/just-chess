@@ -445,7 +445,7 @@ export default function Game() {
       >
         test emit
       </button>
-      <Board />
+      <Board player_view={getPlayerTeamView()} />
 
       {kingsInCheck?.map((king) => (
         <InCheckSquare

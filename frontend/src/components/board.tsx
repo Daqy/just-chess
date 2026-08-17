@@ -1,8 +1,13 @@
 import CONSTANTS from "../constants";
+import type { Teams } from "./game-pieces";
 
 const board_size = CONSTANTS.number_of_tile_per_row ** 2;
 
-export default function Board() {
+export default function Board({
+  player_view = "white",
+}: {
+  player_view: Teams;
+}) {
   return (
     <div
       className={`board absolute w-full h-full grid`}
@@ -19,7 +24,7 @@ export default function Board() {
               <div key={square} className="tile bg-dark-tile flex p-2 text-xl">
                 {is_last_square_in_row(square) ? (
                   <p className="text-light-tile leading-none ml-auto">
-                    {get_grid_number_position(square)}
+                    {get_grid_number_position(square, player_view)}
                   </p>
                 ) : (
                   <></>
@@ -27,7 +32,7 @@ export default function Board() {
 
                 {is_last_row(square) ? (
                   <p className="text-light-tile leading-none self-end">
-                    {get_grid_letter_position(square)}
+                    {get_grid_letter_position(square, player_view)}
                   </p>
                 ) : (
                   <></>
@@ -42,7 +47,7 @@ export default function Board() {
               >
                 {is_last_row(square) ? (
                   <p className="text-dark-tile leading-none self-end">
-                    {get_grid_letter_position(square)}
+                    {get_grid_letter_position(square, player_view)}
                   </p>
                 ) : (
                   <></>
@@ -50,7 +55,7 @@ export default function Board() {
 
                 {is_last_square_in_row(square) ? (
                   <p className="text-dark-tile leading-none ml-auto">
-                    {get_grid_number_position(square)}
+                    {get_grid_number_position(square, player_view)}
                   </p>
                 ) : (
                   <></>
@@ -77,9 +82,11 @@ function is_last_square_in_row(square: number): boolean {
   return (square + 1) % CONSTANTS.number_of_tile_per_row == 0;
 }
 
-function get_grid_number_position(square: number): number {
+function get_grid_number_position(square: number, view: Teams): number {
   const row_number = Math.floor(square / CONSTANTS.number_of_tile_per_row);
-  return CONSTANTS.number_of_tile_per_row - row_number;
+  return view === "white"
+    ? CONSTANTS.number_of_tile_per_row - row_number
+    : row_number + 1;
 }
 
 function is_last_row(square: number): boolean {
@@ -87,6 +94,15 @@ function is_last_row(square: number): boolean {
   return row_number + 1 == CONSTANTS.number_of_tile_per_row;
 }
 
-function get_grid_letter_position(square: number): string {
-  return CONSTANTS.alphabet.charAt(square % CONSTANTS.number_of_tile_per_row);
+function get_grid_letter_position(square: number, view: Teams): string {
+  const alpha =
+    view === "white"
+      ? CONSTANTS.alphabet
+      : CONSTANTS.alphabet
+          .slice(0, CONSTANTS.number_of_tile_per_row)
+          .split("")
+          .reverse()
+          .join("");
+
+  return alpha.charAt(square % CONSTANTS.number_of_tile_per_row);
 }
