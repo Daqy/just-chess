@@ -34,6 +34,12 @@ export default function Games() {
     return `${length}+${increments}`;
   };
 
+  useEffect(() => {
+    axios.get("/api/latest-game").then(({ data }) => {
+      navigate(getPath("game", data.id));
+    });
+  }, []);
+
   socket.on("games", ({ data }) => {
     setLobbies(() => {
       return data;
