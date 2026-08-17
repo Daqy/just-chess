@@ -179,6 +179,8 @@ export default function Game() {
   });
 
   socket.on("move", ({ data }: MoveDataSocket) => {
+    generate_moves_for_pieces(pieces);
+
     const piece = pieces.find(
       (piece) =>
         piece.name === data.piece &&
@@ -200,27 +202,38 @@ export default function Game() {
       move_audio.play();
     } else if (piece.moves.kill.includes(data.to)) {
       setPieces((pieces) => {
-        return pieces.filter((l_piece) => {
+        const new_pieces = pieces.filter((l_piece) => {
           if (l_piece.position !== data.to) {
             return true;
           }
 
           return l_piece == piece;
         });
+        generate_moves_for_pieces(new_pieces);
+
+        return new_pieces;
       });
 
       capture_audio.play();
     }
 
-    piece.override_move(data.to);
+    setPieces((pieces) => {
+      let new_pieces = pieces.map((p) => {
+        if (p === piece) {
+          p.override_move(data.to);
+        }
+        return p;
+      });
+
+      generate_moves_for_pieces(new_pieces);
+      return new_pieces;
+    });
 
     if (check_promotion(piece)) {
       setPawnToPromote(piece as Pawn);
     }
 
     setLastMovedPiece(piece);
-
-    generate_moves_for_pieces(pieces);
     setCurrentPiece(undefined);
 
     setTurn((turn) => (turn === "white" ? "black" : "white"));
@@ -370,11 +383,6 @@ export default function Game() {
             y,
           }),
         });
-
-        // piece.position = get_grid_position_from_cords({
-        //   x: x + (rook_x > x ? -1 : 1),
-        //   y,
-        // });
       }
 
       return piece;
