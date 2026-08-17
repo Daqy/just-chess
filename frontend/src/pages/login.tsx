@@ -4,6 +4,7 @@ import { addSuccess, addError } from "@store/alert";
 import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { getPath } from "@/router/routes";
+import { updateAuth, updateUsername } from "@/stores/user";
 
 export default function Login() {
   const [username, setUsername] = useState("");
@@ -23,6 +24,11 @@ export default function Login() {
       .then(() => {
         dispatch(addSuccess("Successfully login!"));
         navigate(getPath("games"));
+
+        axios.get("/api/get-user").then((response) => {
+          dispatch(updateUsername(response.data.username));
+          dispatch(updateAuth(true));
+        });
       })
       .catch((err) => {
         dispatch(addError(err.response.data.message));

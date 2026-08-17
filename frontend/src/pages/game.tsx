@@ -481,12 +481,6 @@ export default function Game() {
       <div
         className={`game w-[70%] bg-base aspect-square rounded-md overflow-hidden relative`}
       >
-        <button
-          className="fixed bg-white text-black px-4 py-2 top-0 right-0"
-          onClick={() => socket.emit("test")}
-        >
-          test emit
-        </button>
         <Board player_view={getPlayerTeamView()} />
 
         {kingsInCheck?.map((king) => (

@@ -31,6 +31,8 @@ export default function Router({
           dispatch(updateAuth(false));
         });
     } else {
+      dispatch(updateUsername(`guest-${snowflake.generate()}`));
+      dispatch(updateAuth(false));
       cookies.set("user_id", id);
     }
   }, []);
