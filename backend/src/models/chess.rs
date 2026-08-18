@@ -20,6 +20,7 @@ pub struct Chess<T = i64> {
   pub result: Option<String>,
   pub white_team: Option<T>,
   pub black_team: Option<T>,
+  pub turn: String,
   pub length_of_game: i64,
   pub increments: i64,
 }
@@ -38,6 +39,7 @@ impl Chess<i64> {
       result: self.result,
       white_team: new_white_team,
       black_team: new_black_team,
+      turn: self.turn,
       length_of_game: self.length_of_game,
       increments: self.increments,
     }
@@ -138,6 +140,7 @@ pub struct UpdateGame {
   pub result: Option<String>,
   pub white_team: Option<i64>,
   pub black_team: Option<i64>,
+  pub turn: Option<String>,
 }
 
 pub async fn update_game(

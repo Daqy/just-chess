@@ -10,6 +10,8 @@ diesel::table! {
         result -> Nullable<Varchar>,
         white_team -> Nullable<Int8>,
         black_team -> Nullable<Int8>,
+        #[max_length = 30]
+        turn -> Varchar,
         length_of_game -> Int8,
         increments -> Int8,
         created -> Timestamptz,
