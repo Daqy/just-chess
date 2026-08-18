@@ -11,12 +11,14 @@ export default function ChessTable({
   movesMade,
   blackTeamPlayer,
   pieces,
+  showAmount = 12,
 }: {
   inactivePieces: GameSocket["data"]["pieces"];
   whiteTeamPlayer: Player;
   movesMade: GameSocket["data"]["moves_made"];
   blackTeamPlayer: Player;
   pieces: Array<Piece>;
+  showAmount?: number;
 }) {
   return (
     <div className="game-table text-white grow">
@@ -48,13 +50,16 @@ export default function ChessTable({
         <div className="flex bg-header items-center px-2">
           <WhitePiece className="w-10 mr-2" />
           <div className="w-full flex justify-between items-center text-gray-300">
-            <p>{whiteTeamPlayer.username}</p>
-            <p>{whiteTeamPlayer.rating}</p>
+            <p>{whiteTeamPlayer?.username ?? "waiting"}</p>
+            <p>{whiteTeamPlayer?.rating ?? 0}</p>
           </div>
         </div>
         <div className="moves-made max-w-80 flex flex-wrap grid-cols-2 py-2 mx-auto overflow-hidden">
           {movesMade
-            .slice(movesMade.length - 12, movesMade.length)
+            .slice(
+              movesMade.length < showAmount ? 0 : movesMade.length - showAmount,
+              movesMade.length,
+            )
             .map((move, index) => {
               let piece = pieces.find((piece) => piece.id === move.belongs_to);
 
@@ -77,7 +82,7 @@ export default function ChessTable({
 
               return (
                 <div
-                  className={`relative **:relative w-1/2 flex gap-2 items-center px-2 ${piece.team === "white" ? "col-start-1" : "col-start-2"} ${index === 11 ? "move-from" : ""}`}
+                  className={`relative **:relative w-1/2 flex gap-2 items-center px-2 ${piece.team === "white" ? "col-start-1" : "col-start-2"} ${index === showAmount - 1 ? "move-from" : ""}`}
                 >
                   <PieceSquare
                     to_transform={false}
@@ -94,8 +99,8 @@ export default function ChessTable({
         <div className="flex bg-header items-center px-2">
           <BlackPiece className="w-10 mr-2" />
           <div className="w-full flex justify-between items-center text-gray-300">
-            <p>{blackTeamPlayer.username}</p>
-            <p>{blackTeamPlayer.rating}</p>
+            <p>{blackTeamPlayer?.username ?? "waiting"}</p>
+            <p>{blackTeamPlayer?.rating ?? 0}</p>
           </div>
         </div>
       </div>
