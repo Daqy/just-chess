@@ -303,6 +303,10 @@ export class Piece {
   }
 
   override_move(move: string) {
+    if (this.position === move) {
+      console.warn("tried to push same position as move");
+      return;
+    }
     this.moves_made.push({ from: this.position, to: move });
     this.position = move;
   }

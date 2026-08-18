@@ -45,6 +45,7 @@ export type GameSocket = {
       black_team: string;
       length_of_game: number;
       increments: number;
+      turn: Teams;
     };
     pieces: {
       id: string;
@@ -68,6 +69,7 @@ type MoveDataSocket = {
     piece: string;
     team: Teams;
     to: string;
+    turn: Teams;
   };
 };
 
@@ -175,7 +177,7 @@ export default function Game() {
       data.pieces.filter((piece) => piece.state !== "active"),
     );
     setMovesMade(() => data.moves_made);
-    setTurn(() => (data.moves_made.length % 2 == 0 ? "white" : "black"));
+    setTurn(() => data.game.turn);
   });
 
   socket.on("move", ({ data }: MoveDataSocket) => {
@@ -192,6 +194,7 @@ export default function Game() {
       ...movesMade,
       { id: "move", belongs_to: data.id, move_: `${data.from}${data.to}` },
     ]);
+    setTurn(() => data.turn);
 
     if (!piece) return;
 
@@ -218,7 +221,7 @@ export default function Game() {
     }
 
     setPieces((pieces) => {
-      let new_pieces = pieces.map((p) => {
+      const new_pieces = pieces.map((p) => {
         if (p === piece) {
           p.override_move(data.to);
         }
@@ -232,11 +235,8 @@ export default function Game() {
     if (check_promotion(piece)) {
       setPawnToPromote(piece as Pawn);
     }
-
     setLastMovedPiece(piece);
     setCurrentPiece(undefined);
-
-    setTurn((turn) => (turn === "white" ? "black" : "white"));
   });
 
   socket.on("user-joined", ({ data }) => {
@@ -286,6 +286,7 @@ export default function Game() {
           team: piece.team,
           from: currentPiece?.position,
           to: move,
+          turn,
         });
 
         piece.move(move);
@@ -299,8 +300,6 @@ export default function Game() {
     audio.play();
     generate_moves_for_pieces(pieces);
     setCurrentPiece(undefined);
-
-    setTurn((turn) => (turn === "white" ? "black" : "white"));
   }
 
   function check_promotion(piece: Piece) {
@@ -382,6 +381,7 @@ export default function Game() {
             x: x + (rook_x > x ? -1 : 1),
             y,
           }),
+          turn,
         });
       }
 
