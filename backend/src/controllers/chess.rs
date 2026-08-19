@@ -111,6 +111,7 @@ struct PromoteDataReturn {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 struct KillData {
   id: String,
+  turn: String,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -403,6 +404,7 @@ async fn handle_game_socket(socket: WebSocket, state: Arc<AppState>, parsed_user
         let packets: SocketRxMessage = match serde_json::from_str(&text) {
           Ok(msg) => msg,
           Err(er) => {
+            println!("{:?}", er);
             break;
           }
         };
@@ -486,10 +488,41 @@ async fn handle_game_socket(socket: WebSocket, state: Arc<AppState>, parsed_user
             .await
             {
               Ok(piece) => piece,
-              Err(_) => continue,
+              Err(_) => break,
             };
 
-            let msg = serde_json::to_string(&SocketResMessage::Killed { data }).unwrap();
+            let new_game = res_game.clone();
+            let game = match chess::update_game(
+              &recv_pool,
+              res_game.clone().unwrap().id,
+              &chess::UpdateGame {
+                state: None,
+                result: None,
+                turn: if new_game.unwrap().turn == "white".to_string() {
+                  Some("black".to_string())
+                } else {
+                  Some("white".to_string())
+                },
+                white_team: None,
+                black_team: None,
+              },
+            )
+            .await
+            {
+              Ok(game) => game,
+              Err(err) => {
+                println!("{:?}", err);
+                break;
+              }
+            };
+
+            let msg = serde_json::to_string(&SocketResMessage::Killed {
+              data: KillData {
+                id: data.id,
+                turn: game.turn,
+              },
+            })
+            .unwrap();
             let _ = tx.send(msg);
           }
           SocketRxMessage::Promote { data } => {
