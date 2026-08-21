@@ -1,4 +1,3 @@
-import { useSocket } from "@/composable/useSocket";
 import { getPath } from "@/router/routes";
 import { useEffect, useState } from "react";
 import Add from "@assets/add.svg?react";
@@ -8,6 +7,11 @@ import axios from "axios";
 import { useDispatch, useSelector } from "react-redux";
 import { addError } from "@/stores/alert";
 import { useIsAuth } from "@/stores/user";
+import { io } from "socket.io-client";
+
+const socket = io("/games", {
+  autoConnect: false,
+});
 
 type ChessGame = {
   id: number;
@@ -28,8 +32,6 @@ export default function Games() {
 
   const isAuth = useSelector(useIsAuth);
 
-  const socket = useSocket("/games", "room-games");
-
   const formatTime = (length: number, increments: number) => {
     return `${length}+${increments}`;
   };
@@ -40,25 +42,32 @@ export default function Games() {
     });
   }, []);
 
-  socket.on("games", ({ data }) => {
+  const gamesHandler = (data) => {
     setLobbies(() => {
       return data;
     });
-  });
+  };
 
-  socket.on("game-created", ({ data }) => {
+  const gameCreatedHandler = (data) => {
     setLobbies((lobbies) => {
+      if (lobbies.find((lobby) => lobby.id === data.id)) {
+        return lobbies;
+      }
       return [...lobbies, data];
     });
-  });
+  };
 
   useEffect(() => {
     socket.connect();
 
     socket.emit("get-games");
 
+    socket.on("games", gamesHandler);
+    socket.on("game-created", gameCreatedHandler);
+
     return () => {
-      socket.$socket.current?.close();
+      socket.off("games", gamesHandler);
+      socket.off("game-created", gameCreatedHandler);
     };
   }, []);
 

@@ -6,6 +6,10 @@
   );
 }
 
+.moves-made:last-child {
+  background-color: color-mix(in srgb, var(--color-theme), transparent 65%);
+}
+
 .move-from {
   background-color: color-mix(in srgb, var(--color-theme), transparent 65%);
 }

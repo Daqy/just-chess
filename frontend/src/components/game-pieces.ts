@@ -137,7 +137,9 @@ export class Piece {
     const from = move.slice(0, 2);
     const to = move.slice(2);
 
-    this.moves_made.push({ from, to });
+    if (from !== to) {
+      this.moves_made.push({ from, to });
+    }
   }
 
   generate_moves(pieces: Piece[], in_check = false) {
@@ -292,6 +294,11 @@ export class Piece {
 
   move(move: string) {
     const all_moves = [...this.moves.passive, ...this.moves.kill];
+
+    if (move === this.position) {
+      return;
+    }
+
     if (!all_moves.includes(move)) {
       throw console.error(
         `[chess] failed to move piece, as ${move} is not legal`,
@@ -453,6 +460,11 @@ export class Pawn extends Piece {
       ...this.moves.kill,
       ...this.en_passant,
     ];
+
+    if (move === this.position) {
+      return;
+    }
+
     if (!all_moves.includes(move)) {
       throw console.error(
         `[chess] failed to move piece, as ${move} is not legal`,
@@ -585,7 +597,7 @@ export class King extends Piece {
                 ) {
                   return false;
                 }
-                console.log(
+                console.warn(
                   `tryng to move to: ${move}, but blocked by ${piece} or ${ally_pieces}`,
                 );
                 return true;
@@ -670,6 +682,11 @@ export class King extends Piece {
       ...this.moves.kill,
       ...this.castle_moves,
     ];
+
+    if (move === this.position) {
+      return;
+    }
+
     if (!all_moves.includes(move)) {
       throw console.error(
         `[chess] failed to move piece, as ${move} is not legal`,
@@ -761,7 +778,6 @@ export const get_cords_from_grid_position = (
   view: Teams = "white",
 ) => {
   if (cords.length !== 2 || !cords.match(/[a-z][\d]/g)) {
-    console.log(cords);
     throw console.error("[chess] invalid cords passed in");
   }
 

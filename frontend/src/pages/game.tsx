@@ -18,12 +18,10 @@ import MovedSqare from "@components/squares/moved-square";
 import InCheckSquare from "@components/squares/in-check-square";
 import MoveAudio from "@assets/Move.mp3";
 import CaptureAudio from "@assets/Capture.mp3";
-import { useSocket } from "../composable/useSocket";
 import Cookies from "universal-cookie";
 import { SnowflakeId } from "@akashrajpurohit/snowflake-id";
 import { useParams } from "react-router-dom";
-import { useUsername } from "@/stores/user";
-import { useSelector } from "react-redux";
+import { useDispatch } from "react-redux";
 const move_audio = new Audio(MoveAudio);
 const capture_audio = new Audio(CaptureAudio);
 const snowflake = SnowflakeId();
@@ -56,27 +54,26 @@ export type GameSocket = {
       type_: string;
     }[];
     moves_made: { belongs_to: string; id: string; move_: string }[];
-    white_team: Player;
-    black_team: Player;
+    players: {
+      white_team: Player;
+      black_team: Player;
+    };
+    role: { Player: Teams | "spectator" };
   };
 };
 
-type MoveDataSocket = {
-  data: {
-    clock?: number;
-    from: string;
-    id: string;
-    piece: string;
-    team: Teams;
-    to: string;
-    turn: Teams;
-  };
-};
+import { io } from "socket.io-client";
+import axios from "axios";
+import { addError } from "@/stores/alert";
+
+const socket = io("/game", {
+  autoConnect: false,
+});
 
 export default function Game() {
   const { id } = useParams();
   const cookies = new Cookies(null, { path: "/" });
-  const username = useSelector(useUsername);
+  const dispatch = useDispatch();
 
   if (cookies.get("user_id") === undefined) {
     cookies.set("user_id", snowflake.generate());
@@ -87,7 +84,8 @@ export default function Game() {
   const [pawnToPromote, setPawnToPromote] = useState<Pawn>();
   const [lastMovedPiece, setLastMovedPiece] = useState<Piece>();
   const [turn, setTurn] = useState<Teams>("white");
-  const [team, setTeam] = useState<Teams | null>(null);
+  const [team, setTeam] = useState<Teams | "spectator">("spectator");
+  const [winner, setWinner] = useState<Teams | undefined>(undefined);
 
   const [inactivePieces, setInactivePieces] = useState<
     GameSocket["data"]["pieces"]
@@ -105,147 +103,214 @@ export default function Game() {
   );
 
   const kings = pieces.filter((piece) => piece instanceof King);
-  const socket = useSocket("/room", id ?? "room-1");
 
-  socket.on("kill-piece", ({ data }) => {
-    setPieces((pieces) => {
-      return pieces.filter((piece) => {
-        if (piece.id !== data.id) {
-          return true;
-        }
-
-        capture_audio.play();
-        return false;
-      });
-    });
-  });
-
-  socket.on("game", ({ data }: GameSocket) => {
-    setWhiteTeamPlayer(() => data.white_team);
-    setBlackTeamPlayer(() => data.black_team);
-    setPieces((_) => {
-      const pieces = data.pieces
-        .filter((piece) => piece.state === "active")
-        .map((piece) => {
-          return new piece_match[piece.type_ as keyof typeof piece_match](
-            piece.id,
-            piece.position,
-            piece.team,
-          );
-        });
-
-      pieces.forEach((piece) => {
-        piece.add_moves(
-          data.moves_made
-            .filter((move_made) => move_made.belongs_to === piece.id)
-            .map((move_made) => move_made.move_),
+  const getGame = () => {
+    axios
+      .get(`/api/game/${id}`)
+      .then(({ data }: GameSocket) => {
+        setWhiteTeamPlayer(() => data.players.white_team);
+        setBlackTeamPlayer(() => data.players.black_team);
+        const tempLastMovedMade = data.moves_made.findLast(
+          (made) => !(made.move_.includes("=") && !made.move_.includes("O-O")),
         );
-      });
+        setPieces((_) => {
+          const pieces = data.pieces
+            .filter((piece) => piece.state === "active")
+            .map((piece) => {
+              return new piece_match[piece.type_ as keyof typeof piece_match](
+                piece.id,
+                piece.position,
+                piece.team,
+              );
+            });
 
-      generate_moves_for_pieces(pieces);
+          pieces.forEach((piece) => {
+            piece.add_moves(
+              data.moves_made
+                .filter((move_made) => move_made.belongs_to === piece.id)
+                .map((move_made) => {
+                  if (move_made.move_.includes("O-O")) {
+                    return move_made.move_.split("=")[0];
+                  }
 
-      if (data.moves_made.length > 0) {
-        setLastMovedPiece(() => {
-          const piece = pieces.find(
-            (piece) =>
-              piece.id ===
-              data.moves_made[data.moves_made.length - 1].belongs_to,
+                  if (move_made.move_.includes("=")) {
+                    return move_made.move_.split("=")[0];
+                  }
+
+                  return move_made.move_;
+                }),
+            );
+          });
+
+          generate_moves_for_pieces(pieces);
+
+          if (tempLastMovedMade?.move_.includes("O-O")) {
+            setLastMovedPiece(() =>
+              pieces.find((piece) => piece.id === tempLastMovedMade.belongs_to),
+            );
+          }
+
+          return pieces;
+        });
+        generate_moves_for_pieces(pieces);
+
+        setLastMovedPiece((existing_piece) => {
+          if (tempLastMovedMade?.move_.includes("O-O")) {
+            return existing_piece;
+          }
+
+          const piece = data.pieces.find(
+            (piece) => piece.id === tempLastMovedMade?.belongs_to,
           );
 
-          if (piece === undefined) {
-            //pawn promotion, so piece no longer exists
-
-            const promotion_piece = data.pieces.find(
-              (piece) =>
-                piece.id ===
-                data.moves_made[data.moves_made.length - 1].belongs_to,
-            );
-            const move = data.moves_made[data.moves_made.length - 1].move_;
-
-            const from = move.slice(0, 2);
-            const to = move.slice(2);
-            promotion_piece.moves_made = [{ from, to }];
-            return promotion_piece;
+          if (!piece) {
+            return;
           }
-          return piece;
+
+          const game_piece = new piece_match[
+            piece.type_ as keyof typeof piece_match
+          ](piece.id, piece.position, piece.team);
+
+          const last_move = data.moves_made.findLast(
+            (move_made) => move_made.belongs_to === piece.id,
+          );
+
+          if (!last_move) {
+            return;
+          }
+
+          if (last_move.move_.includes("=")) {
+            last_move.move_ = last_move.move_.split("=")[0];
+          }
+
+          game_piece.add_move(last_move.move_);
+
+          return game_piece;
         });
-      }
 
-      return pieces;
-    });
-    setInactivePieces(() =>
-      data.pieces.filter((piece) => piece.state !== "active"),
-    );
-    setMovesMade(() => data.moves_made);
-    setTurn(() => data.game.turn);
-  });
+        setInactivePieces(() =>
+          data.pieces.filter((piece) => piece.state !== "active"),
+        );
 
-  socket.on("move", ({ data }: MoveDataSocket) => {
-    generate_moves_for_pieces(pieces);
+        setMovesMade(() => data.moves_made);
+        if (data.game.state === "finished") {
+          setTurn(() => "spectator");
+          setWinner(() => data.game.result);
+        } else {
+          setTurn(() => data.game.turn);
+        }
+        setTeam(data.role.Player);
+      })
+      .catch((err) => {
+        dispatch(addError(err.response.data.message));
+      });
+  };
+  useEffect(() => {
+    getGame();
+  }, []);
 
-    const piece = pieces.find(
-      (piece) =>
-        piece.name === data.piece &&
-        piece.team === data.team &&
-        piece.position === data.from,
-    );
+  const joinHandler = (_data) => {
+    getGame();
+  };
 
+  const moveHandler = (data) => {
     setMovesMade((movesMade) => [
       ...movesMade,
-      { id: "move", belongs_to: data.id, move_: `${data.from}${data.to}` },
+      {
+        id: `move-${data.id}`,
+        belongs_to: data.id,
+        move_: `${data.from}${data.to}`,
+      },
     ]);
     setTurn(() => data.turn);
 
-    if (!piece) return;
-
-    if (
-      piece.moves.passive.includes(data.to) ||
-      (piece instanceof King && piece.castle_moves.includes(data.to))
-    ) {
-      move_audio.play();
-    } else if (piece.moves.kill.includes(data.to)) {
-      setPieces((pieces) => {
-        const new_pieces = pieces.filter((l_piece) => {
-          if (l_piece.position !== data.to) {
-            return true;
-          }
-
-          return l_piece == piece;
-        });
-        generate_moves_for_pieces(new_pieces);
-
-        return new_pieces;
-      });
-
-      capture_audio.play();
-    }
+    move_audio.play();
 
     setPieces((pieces) => {
-      const new_pieces = pieces.map((p) => {
-        if (p === piece) {
-          p.override_move(data.to);
+      const afterMovePieces = pieces.map((piece) => {
+        if (piece.id === data.id) {
+          piece.override_move(data.to);
+
+          if (piece instanceof Pawn && check_promotion(piece)) {
+            setPawnToPromote(piece as Pawn);
+          }
+
+          setLastMovedPiece(piece);
         }
-        return p;
+        return piece;
       });
 
-      generate_moves_for_pieces(new_pieces);
-      return new_pieces;
+      generate_moves_for_pieces(afterMovePieces);
+      return afterMovePieces;
     });
 
-    if (check_promotion(piece)) {
-      setPawnToPromote(piece as Pawn);
-    }
-    setLastMovedPiece(piece);
     setCurrentPiece(undefined);
-  });
+  };
 
-  socket.on("user-joined", ({ data }) => {
-    if (username == data.username) {
-      setTeam(data.role.Player);
-    }
-  });
+  const killHandler = (data) => {
+    setTurn(() => data.turn);
+    setMovesMade((movesMade) => [
+      ...movesMade,
+      {
+        id: `kill-${data.id}`,
+        belongs_to: data.attacking_id,
+        move_: `${data.from}${data.to}`,
+      },
+    ]);
 
-  socket.on("promote", ({ data }) => {
+    setPieces((pieces) => {
+      const afterMovePieces = pieces
+        .map((piece) => {
+          if (piece.id === data.attacking_id) {
+            piece.override_move(data.to);
+
+            if (piece instanceof Pawn && check_promotion(piece)) {
+              setPawnToPromote(piece as Pawn);
+            }
+
+            setLastMovedPiece(piece);
+          }
+          return piece;
+        })
+        .filter((piece) => {
+          if (piece.id === data.id) {
+            capture_audio.play();
+
+            setInactivePieces((inactive) => [
+              ...inactive,
+              {
+                id: piece.id,
+                belongs_to: id as string,
+                position: piece.position,
+                state: "inactive",
+                team: piece.team as Teams,
+                type_: piece.name,
+              },
+            ]);
+            return false;
+          }
+          return true;
+        });
+
+      generate_moves_for_pieces(afterMovePieces);
+      return afterMovePieces;
+    });
+
+    setCurrentPiece(undefined);
+  };
+
+  const promoteHandler = (data) => {
+    setTurn(() => data.turn);
+
+    setMovesMade((movesMade) => [
+      ...movesMade,
+      {
+        id: `promoted-${data.id}`,
+        belongs_to: data.new_id,
+        move_: `${data.position}=${data.piece}`,
+      },
+    ]);
+
     setPieces((pieces) => {
       const new_pieces = pieces.map((piece) => {
         if (piece.id === data.id) {
@@ -255,16 +320,94 @@ export default function Game() {
 
           new_piece.moves_made = piece.moves_made;
 
-          setLastMovedPiece(new_piece);
+          setInactivePieces((inactive) => [
+            ...inactive,
+            {
+              id: piece.id,
+              belongs_to: id as string,
+              position: piece.position,
+              state: "promoted",
+              team: piece.team as Teams,
+              type_: piece.name,
+            },
+          ]);
+
+          setLastMovedPiece(piece);
 
           return new_piece;
         }
+
         return piece;
       });
       generate_moves_for_pieces(new_pieces);
       return new_pieces;
     });
-  });
+
+    setCurrentPiece(undefined);
+  };
+
+  const castleHandler = (data) => {
+    setMovesMade((movesMade) => [
+      ...movesMade,
+      {
+        id: `castled-${data.king.id}`,
+        belongs_to: data.king.id,
+        move_: `${data.king.from}${data.king.to}=O-O`,
+      },
+    ]);
+    setTurn(() => data.turn);
+
+    move_audio.play();
+
+    setPieces((pieces) => {
+      const afterMovePieces = pieces.map((piece) => {
+        if (piece.id === data.king.id) {
+          piece.override_move(data.king.to);
+
+          setLastMovedPiece(piece);
+        }
+
+        if (piece.id === data.castle.id) {
+          piece.override_move(data.castle.to);
+        }
+        return piece;
+      });
+
+      generate_moves_for_pieces(afterMovePieces);
+      return afterMovePieces;
+    });
+
+    setCurrentPiece(undefined);
+  };
+
+  const checkmateHandler = (data) => {
+    setTurn(() => "spectator");
+    setWinner(() => data.result);
+  };
+
+  useEffect(() => {
+    socket.connect();
+
+    socket.emit("join", id);
+  }, []);
+
+  useEffect(() => {
+    socket.on("joined", joinHandler);
+    socket.on("moved", moveHandler);
+    socket.on("killed", killHandler);
+    socket.on("promoted", promoteHandler);
+    socket.on("castled", castleHandler);
+    socket.on("finished", checkmateHandler);
+
+    return () => {
+      socket.off("joined", joinHandler);
+      socket.off("moved", moveHandler);
+      socket.off("killed", killHandler);
+      socket.off("promoted", promoteHandler);
+      socket.off("castled", castleHandler);
+      socket.off("finished", checkmateHandler);
+    };
+  }, [team]);
 
   const kingsInCheck = useMemo(() => {
     return kings.filter((king) =>
@@ -278,27 +421,19 @@ export default function Game() {
   }, [currentPiece, pieces]);
 
   function movePiece(move: string, audio = move_audio) {
-    pieces.forEach((piece) => {
-      if (piece === currentPiece) {
-        socket.emit("move", {
-          id: piece.id,
-          piece: piece.name,
-          team: piece.team,
-          from: currentPiece?.position,
-          to: move,
-          turn,
-        });
+    if (!currentPiece) {
+      return;
+    }
 
-        piece.move(move);
-        setLastMovedPiece(piece);
-
-        if (check_promotion(piece)) {
-          setPawnToPromote(piece as Pawn);
-        }
-      }
+    socket.emit("move", {
+      gameid: id,
+      id: currentPiece.id,
+      from: currentPiece?.position,
+      to: move,
+      piece: currentPiece.name,
+      team: currentPiece.team,
     });
-    audio.play();
-    generate_moves_for_pieces(pieces);
+
     setCurrentPiece(undefined);
   }
 
@@ -319,22 +454,15 @@ export default function Game() {
   }
 
   function promote(pawn_promotion_choice: Piece) {
-    setPieces((pieces) => {
-      const pieces_copy = pieces.map((piece) => {
-        if (piece instanceof Pawn && piece === pawnToPromote) {
-          socket.emit("promote", {
-            id: piece.id,
-            position: piece.position,
-            piece: pawn_promotion_choice.name,
-            team: piece.team,
-          });
-          return pawn_promotion_choice;
-        }
-        return piece;
-      });
-
-      generate_moves_for_pieces(pieces_copy);
-      return pieces_copy;
+    if (!pawnToPromote) {
+      return;
+    }
+    socket.emit("promote", {
+      gameid: id,
+      id: pawnToPromote.id,
+      position: pawnToPromote.position,
+      piece: pawn_promotion_choice.name,
+      team: pawnToPromote.team,
     });
 
     setPawnToPromote(undefined);
@@ -347,72 +475,77 @@ export default function Game() {
       y: y + ((currentPiece as Pawn)!.direction === "n" ? -1 : 1),
     });
 
-    setPieces((pieces) => {
-      return pieces.filter((piece) => {
-        if (
-          piece instanceof Pawn &&
-          piece.position === piece_to_remove_position
-        ) {
-          socket.emit("kill-piece", {
-            id: piece.id,
-          });
-          return false;
-        }
-        return true;
-      });
+    pieces.forEach((piece) => {
+      if (
+        piece instanceof Pawn &&
+        piece.position === piece_to_remove_position
+      ) {
+        socket.emit("kill-move", {
+          gameid: id,
+          id: piece.id,
+          attacking_id: currentPiece?.id,
+          from: currentPiece?.position,
+          to: move,
+        });
+      }
     });
-
-    movePiece(move, capture_audio);
+    setCurrentPiece(undefined);
   }
 
   function castle(move: string) {
+    if (!currentPiece) return;
     const rook_to_move = (currentPiece as King).castle[move];
-    pieces.map((piece) => {
-      if (piece === rook_to_move) {
-        const { x, y } = get_cords_from_grid_position(move);
-        const { x: rook_x } = get_cords_from_grid_position(piece.position);
 
-        socket.emit("move", {
-          id: piece.id,
-          piece: piece.name,
-          team: piece.team,
-          from: piece.position,
-          to: get_grid_position_from_cords({
-            x: x + (rook_x > x ? -1 : 1),
-            y,
-          }),
-          turn,
-        });
-      }
+    const { x, y } = get_cords_from_grid_position(move);
+    const { x: rook_x } = get_cords_from_grid_position(rook_to_move.position);
 
-      return piece;
+    socket.emit("castle-move", {
+      gameid: id,
+      king: {
+        id: currentPiece.id,
+        from: currentPiece.position,
+        to: move,
+      },
+      castle: {
+        id: rook_to_move.id,
+        from: rook_to_move.position,
+        to: get_grid_position_from_cords({
+          x: x + (rook_x > x ? -1 : 1),
+          y,
+        }),
+      },
+      team: rook_to_move.team,
     });
-    movePiece(move);
+
+    setCurrentPiece(undefined);
   }
 
   function kill_move(move: string) {
-    setPieces((pieces) => {
-      return pieces.filter((piece) => {
-        if (piece.position !== move) {
-          return true;
-        }
+    if (!currentPiece) {
+      return;
+    }
 
-        if (piece == currentPiece) {
-          return true;
-        }
+    const kill_piece = pieces.find(
+      (piece) => piece !== currentPiece && piece.position === move,
+    );
 
-        socket.emit("kill-piece", {
-          id: piece.id,
-        });
-        return false;
-      });
+    if (!kill_piece) {
+      return;
+    }
+
+    socket.emit("kill-move", {
+      gameid: id,
+      id: kill_piece.id,
+      attacking_id: currentPiece.id,
+      from: currentPiece?.position,
+      to: move,
     });
 
-    movePiece(move, capture_audio);
+    setCurrentPiece(undefined);
   }
 
   function select_piece(piece: Piece) {
-    if (turn !== team || piece.team !== turn) {
+    if (turn !== team || piece.team !== turn || pawnToPromote || winner) {
       return;
     }
     if (currentPiece && currentPiece === piece) {
@@ -465,18 +598,16 @@ export default function Game() {
         king.moves.kill.length === 0 &&
         remaining_moves === 0
       ) {
-        console.log("checkmate");
+        socket.emit("checkmate", {
+          gameid: id,
+          team: king.team === "black" ? "white" : "black",
+        });
       }
     });
   }
 
   useEffect(() => {
     generate_moves_for_pieces(pieces);
-    socket.connect();
-
-    return () => {
-      socket.$socket.current?.close();
-    };
   }, []);
 
   useEffect(() => {
@@ -485,6 +616,9 @@ export default function Game() {
   }, [kingsInCheck]);
 
   const getPlayerTeamView = () => {
+    if (team === "spectator") {
+      return "white";
+    }
     return team ?? "white";
   };
 
@@ -596,6 +730,7 @@ export default function Game() {
         movesMade={movesMade}
         whiteTeamPlayer={whiteTeamPlayer}
         pieces={pieces}
+        winner={winner}
       />
     </div>
   );
