@@ -25,3 +25,4 @@ argon2 = { version = "0.5", features = ["std"] }
 snowflaked = "1.0.3"
 time = "0.3.49"
 strum_macros = "0.28"
+socketioxide = {version = "0.18.6", features = ["state"]}

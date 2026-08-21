@@ -41,34 +41,6 @@ pub struct Moves {
   pub move_: String,
 }
 
-pub async fn get_piece_by_id(
-  pool: &Pool<AsyncPgConnection>,
-  id: i64,
-) -> Result<Option<Pieces>, diesel::result::Error> {
-  Ok(
-    pieces::table
-      .filter(pieces::id.eq(id))
-      .select(Pieces::as_select())
-      .first(&mut pool.get().await.unwrap())
-      .await
-      .optional()?,
-  )
-}
-
-pub async fn get_move_by_id(
-  pool: &Pool<AsyncPgConnection>,
-  id: i64,
-) -> Result<Option<Moves>, diesel::result::Error> {
-  Ok(
-    moves::table
-      .filter(moves::belongs_to.eq(id))
-      .select(Moves::as_select())
-      .first(&mut pool.get().await.unwrap())
-      .await
-      .optional()?,
-  )
-}
-
 pub async fn get_pieces_by_game_id(
   pool: &Pool<AsyncPgConnection>,
   id: i64,
@@ -77,21 +49,6 @@ pub async fn get_pieces_by_game_id(
     pieces::table
       .filter(pieces::belongs_to.eq(id))
       .select(Pieces::as_select())
-      .get_results(&mut pool.get().await.unwrap())
-      .await
-      .optional()?,
-  )
-}
-
-pub async fn get_moves_by_piece_id(
-  pool: &Pool<AsyncPgConnection>,
-  id: i64,
-) -> Result<Option<Vec<Moves>>, diesel::result::Error> {
-  Ok(
-    moves::table
-      .filter(moves::belongs_to.eq(id))
-      .select(Moves::as_select())
-      .order_by(moves::moved.asc())
       .get_results(&mut pool.get().await.unwrap())
       .await
       .optional()?,
@@ -175,29 +132,6 @@ pub async fn update_pieces(
       .filter(pieces::id.eq(piece_id))
       .set(piece)
       .returning(Pieces::as_returning())
-      .get_results(&mut pool.get().await.unwrap())
-      .await?
-      .pop()
-      .unwrap(),
-  )
-}
-
-#[derive(AsChangeset)]
-#[diesel(table_name = moves)]
-pub struct UpdateMove {
-  pub belongs_to: Option<i64>,
-}
-
-pub async fn update_move(
-  pool: &Pool<AsyncPgConnection>,
-  move_id: i64,
-  piece: UpdateMove,
-) -> Result<Moves, diesel::result::Error> {
-  Ok(
-    diesel::update(moves::table)
-      .filter(moves::id.eq(move_id))
-      .set(piece)
-      .returning(Moves::as_returning())
       .get_results(&mut pool.get().await.unwrap())
       .await?
       .pop()

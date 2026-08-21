@@ -4,11 +4,7 @@ mod default_pieces;
 mod error;
 mod models;
 
-use std::{
-  collections::{HashMap, HashSet},
-  env,
-  sync::{Arc, Mutex},
-};
+use std::{env, sync::Arc};
 
 use axum::{Router, middleware, routing};
 use diesel_async::{
@@ -17,15 +13,16 @@ use diesel_async::{
 };
 use dotenvy::dotenv;
 use serde::{Deserialize, Serialize};
-use tokio::sync::broadcast;
+use socketioxide::{SocketIo, extract::SocketRef};
 use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
 use tracing::Level;
 
 use crate::controllers::{chess, user};
 
+#[derive(Clone)]
 struct AppState {
   pool: Pool<AsyncPgConnection>,
-  rooms: Mutex<HashMap<String, RoomState>>,
+  socket: SocketIo,
 }
 
 #[derive(Eq, Hash, PartialEq, Clone, Debug, Serialize, Deserialize)]
@@ -39,14 +36,6 @@ pub enum Team {
 enum UserRole {
   Player(Team), // String represents the team color, e.g., "white" or "black"
   Spectator,
-  Determine,
-}
-
-#[derive(Eq, Hash, PartialEq, Clone, Debug, Serialize, Deserialize)]
-struct User {
-  id: i64,
-  username: Option<String>,
-  role: UserRole,
 }
 
 impl Team {
@@ -58,39 +47,27 @@ impl Team {
   }
 }
 
-struct RoomState {
-  /// Previously stored in AppState
-  user_set: HashSet<User>,
-  /// Previously created in main.
-  tx: broadcast::Sender<String>,
-}
-
-impl RoomState {
-  fn contains_user(&self, user_id: i64) -> bool {
-    self.user_set.iter().any(|user| user.id == user_id)
-  }
-}
-
-impl RoomState {
-  fn new() -> Self {
-    Self {
-      // Track usernames per room rather than globally.
-      user_set: HashSet::new(),
-      // Create a new channel for every room
-      tx: broadcast::channel(100).0,
-    }
-  }
-}
-
 #[tokio::main]
 async fn main() -> Result<(), anyhow::Error> {
   let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
 
   let pool = establish_connection().await?;
 
+  let (layer, io) = SocketIo::builder().build_layer();
   let state = Arc::new(AppState {
     pool,
-    rooms: Mutex::new(HashMap::new()),
+    socket: io.clone(),
+  });
+
+  let games_socket_state = state.clone();
+  let game_socket_state = state.clone();
+
+  io.ns("/games", move |socket: SocketRef| async move {
+    chess::games(socket, games_socket_state).await;
+  });
+
+  io.ns("/game", move |socket: SocketRef| async move {
+    chess::game(socket, game_socket_state).await;
   });
 
   let auth_routes = Router::new()
@@ -111,11 +88,11 @@ async fn main() -> Result<(), anyhow::Error> {
         .route("/hello-world", routing::get(|| async { "Hello, World!" }))
         .route("/register", routing::post(user::create))
         .route("/login", routing::post(user::login))
-        .route("/room", routing::any(chess::game))
-        .route("/games", routing::any(chess::games))
+        .route("/game/:id", routing::get(chess::get))
         .merge(auth_routes)
         .with_state(state),
     )
+    .layer(layer)
     .layer(
       TraceLayer::new_for_http()
         .make_span_with(DefaultMakeSpan::new().level(Level::INFO))

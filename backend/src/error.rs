@@ -28,17 +28,20 @@ pub enum AppError {
   #[error("User is already in a game")]
   GameInProgress,
 
-  #[error("Guest cookie not found")]
-  GuestCookieNotFound,
-
-  #[error("Guest cookie does not follow correct pattern")]
-  GuestCookieInvalid,
-
   #[error("Unable to find game")]
   InvalidGameId,
 
   #[error("User hasn't played in any games")]
   NoGameFound,
+
+  #[error("User doesn't exist")]
+  NoUserFound,
+
+  #[error("No pieces found for game, game was incorrectly created")]
+  NoPiecesFoundForGame,
+
+  #[error("Server error")]
+  SocketNotFound,
 
   #[error("Error occured with database")]
   Database(#[from] diesel::result::Error),
@@ -64,4 +67,10 @@ impl IntoResponse for AppError {
     }
     .into_response()
   }
+}
+
+#[derive(serde::Serialize)]
+pub struct SocketErrorMessage {
+  pub event: String,
+  pub reason: String,
 }

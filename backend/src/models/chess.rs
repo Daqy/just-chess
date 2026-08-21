@@ -5,7 +5,11 @@ use diesel::{
 use diesel_async::{AsyncPgConnection, RunQueryDsl, pooled_connection::deadpool::Pool};
 use serde::{Deserialize, Serialize};
 
-use crate::{constants::serialize_i64_as_string, models::schema::games};
+use crate::{
+  constants::serialize_i64_as_string,
+  error::AppError,
+  models::{schema::games, user},
+};
 
 #[derive(Debug, Queryable, Selectable, Clone, Serialize, Deserialize)]
 #[diesel(table_name = crate::models::schema::games)]
@@ -26,39 +30,53 @@ pub struct Chess<T = i64> {
 }
 
 impl Chess<i64> {
-  pub fn into_string(
-    self,
-    new_belongs_to: String,
-    new_white_team: Option<String>,
-    new_black_team: Option<String>,
-  ) -> Chess<String> {
-    Chess::<String> {
+  pub async fn userify(self, pool: &Pool<AsyncPgConnection>) -> Result<Chess<String>, AppError> {
+    let user = user::get_user_by_id(pool, self.belongs_to)
+      .await?
+      .ok_or(AppError::NoUserFound)?;
+
+    let mut white_id: Option<String> = None;
+    let mut black_id: Option<String> = None;
+
+    if self.black_team.is_some() {
+      if self.black_team.unwrap() == self.belongs_to {
+        black_id = Some(user.clone().username)
+      } else {
+        black_id = Some(
+          user::get_user_by_id(pool, self.black_team.unwrap())
+            .await?
+            .ok_or(AppError::NoUserFound)?
+            .username,
+        );
+      }
+    }
+
+    if self.white_team.is_some() {
+      if self.white_team.unwrap() == self.belongs_to {
+        white_id = Some(user.clone().username)
+      } else {
+        white_id = Some(
+          user::get_user_by_id(pool, self.white_team.unwrap())
+            .await?
+            .ok_or(AppError::NoUserFound)?
+            .username,
+        );
+      }
+    }
+
+    Ok(Chess::<String> {
       id: self.id,
-      belongs_to: new_belongs_to,
+      belongs_to: user.clone().username,
       state: self.state,
       result: self.result,
-      white_team: new_white_team,
-      black_team: new_black_team,
+      white_team: white_id,
+      black_team: black_id,
       turn: self.turn,
       length_of_game: self.length_of_game,
       increments: self.increments,
-    }
+    })
+    // Ok(self)
   }
-}
-
-pub async fn get_game_by_owner_id(
-  pool: &Pool<AsyncPgConnection>,
-  id: i64,
-) -> Result<Option<Chess>, diesel::result::Error> {
-  Ok(
-    games::table
-      .filter(games::belongs_to.eq(id))
-      .select(Chess::as_select())
-      .order_by(games::created.desc())
-      .first(&mut pool.get().await.unwrap())
-      .await
-      .optional()?,
-  )
 }
 
 pub async fn get_game_by_user_id(
