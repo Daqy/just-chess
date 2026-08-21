@@ -383,7 +383,7 @@ pub async fn game(socket: SocketRef, state: Arc<AppState>) {
       socket.leave_all();
       socket.join(room.clone());
       let _ = socket
-        .within(room.clone())
+        .to(room.clone())
         .emit("joined", &format!("{} joined room {}", socket.id, room))
         .await;
     },
