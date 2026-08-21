@@ -380,6 +380,10 @@ export default function Game() {
     setCurrentPiece(undefined);
   };
 
+  const errorHandler = (data) => {
+    dispatch(addError(`[${data.event}]: ${data.reason}`));
+  };
+
   const checkmateHandler = (data) => {
     setTurn(() => "spectator");
     setWinner(() => data.result);
@@ -398,6 +402,7 @@ export default function Game() {
     socket.on("promoted", promoteHandler);
     socket.on("castled", castleHandler);
     socket.on("finished", checkmateHandler);
+    socket.on("errors", errorHandler);
 
     return () => {
       socket.off("joined", joinHandler);
@@ -406,6 +411,7 @@ export default function Game() {
       socket.off("promoted", promoteHandler);
       socket.off("castled", castleHandler);
       socket.off("finished", checkmateHandler);
+      socket.off("errors", errorHandler);
     };
   }, [team]);
 
