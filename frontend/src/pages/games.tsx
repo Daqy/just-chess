@@ -37,9 +37,11 @@ export default function Games() {
   };
 
   useEffect(() => {
-    axios.get("/api/latest-game").then(({ data }) => {
-      navigate(getPath("game", data.id));
-    });
+    if (isAuth) {
+      axios.get("/api/latest-game").then(({ data }) => {
+        navigate(getPath("game", data.id));
+      });
+    }
   }, []);
 
   const gamesHandler = (data) => {
